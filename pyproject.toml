@@ -1,0 +1,8 @@
+[project]
+name = "btl-agents"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [{ name = "muhd-umer", email = "thisismumer@gmail.com" }]
+requires-python = ">=3.12"
+dependencies = []
