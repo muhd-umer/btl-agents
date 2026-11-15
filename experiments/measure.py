@@ -25,7 +25,12 @@ log = logging.getLogger("btl.measure")
 
 
 def build_receivers(cfg: DictConfig, backend: VLLMBackend) -> dict:
-    parser = build_parser(cfg.parser, backend)
+    options = cfg.get(cfg.parser)
+    parser = build_parser(
+        cfg.parser,
+        backend,
+        **(OmegaConf.to_container(options, resolve=True) if options else {}),
+    )
     available = {
         "naive_literal": lambda: NaiveLiteral(parser),
         "exact_decoder": lambda: ExactDecoder(backend),
