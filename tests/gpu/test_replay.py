@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -43,9 +45,8 @@ def test_saved_prompts_still_render_identically(backend, task):
     verify_prompts(backend.tokenizer(), task, draws)
 
 
-def test_a_changed_prompt_is_detected(backend, task, monkeypatch):
-    import btl.env.prompts as prompts
-
+def test_a_changed_scene_is_detected(backend, task):
+    """Editing the scene between sampling and scoring must not pass unnoticed."""
     draws = draw_estimator_samples(
         backend,
         task,
@@ -54,8 +55,11 @@ def test_a_changed_prompt_is_detected(backend, task, monkeypatch):
         samples=1,
         max_tokens=16,
     )
-    monkeypatch.setattr(
-        prompts, "SENDER_INSTRUCTION", prompts.SENDER_INSTRUCTION + " Be brief."
+    edited = replace(
+        task,
+        scene=replace(
+            task.scene, sender_instruction=task.scene.sender_instruction + " Be brief."
+        ),
     )
     with pytest.raises(RuntimeError, match="changed between sampling and scoring"):
-        verify_prompts(backend.tokenizer(), task, draws)
+        verify_prompts(backend.tokenizer(), edited, draws)

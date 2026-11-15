@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-from btl.env.scene import Observation
+from btl.types import Observation, Scene, Vocabulary
 from btl.env.tasks import (
     argmax_with_margin,
     generate_task,
@@ -108,7 +108,7 @@ def test_unsatisfiable_margin_raises():
         generate_task(np.random.default_rng(0), margin=1e6, max_attempts=50)
 
 
-TOY = (
+TOY_OBSERVATIONS = (
     Observation("{a} already has the thing we need.", 3.0),
     Observation("{a} cannot start for a year.", -6.0),
     Observation("{a} is cheaper to run than {b}.", 2.0, -2.0),
@@ -122,18 +122,59 @@ TOY = (
 )
 
 
-def test_the_generator_works_on_a_scene_it_has_never_seen():
-    """Nothing about the shipped scene may be baked into the generator."""
-    task = generate_task(
+TOY = Scene(
+    name="toy",
+    preamble="Pick one of the three widgets.",
+    option_names=("Alpha", "Beta", "Gamma"),
+    observations=TOY_OBSERVATIONS,
+    options_heading="Widgets:",
+    shared_heading="What everyone knows:",
+    briefing_heading="What only you know:",
+    sender_instruction="Say something.",
+    vocabulary=Vocabulary(
+        speaker_noun="reviewer",
+        group_noun="review group",
+        option_noun="widget",
+        options_noun="widgets",
+        choice_noun="pick",
+    ),
+)
+
+
+def toy_task():
+    return generate_task(
         np.random.default_rng(0),
-        option_names=("Alpha", "Beta", "Gamma"),
-        observations=TOY,
+        scene=TOY,
         num_options=3,
         num_facts=9,
         num_shared=3,
         briefing_sizes=(2,),
     )
+
+
+def test_the_generator_works_on_a_scene_it_has_never_seen():
+    """Nothing about the shipped scene may be baked into the generator."""
+    task = toy_task()
     assert set(task.options) <= {"Alpha", "Beta", "Gamma"}
     assert all(any(name in fact.text for name in task.options) for fact in task.facts)
     assert hidden_profile_holds(task, task.briefings, margin=1.0)
     assert all(choice != task.best_option for choice in uninformed_decision(task))
+
+
+def test_a_foreign_scene_is_rendered_in_its_own_voice():
+    """Rendering must follow the task's scene, not whichever scene the module imported."""
+    from btl.env.prompts import context_block
+
+    rendered = context_block(toy_task())
+    assert rendered.startswith("Pick one of the three widgets.")
+    assert "Widgets:" in rendered and "What everyone knows:" in rendered
+    for leaked in ("hiring", "finalist", "panel", "Priya"):
+        assert leaked.lower() not in rendered.lower()
+
+
+def test_scenes_coexist_in_one_process():
+    from btl.env.scenes import HIRING
+
+    toy, hiring = toy_task(), generate_task(np.random.default_rng(0))
+    assert toy.scene is TOY and hiring.scene is HIRING
+    assert toy.digest != hiring.digest
