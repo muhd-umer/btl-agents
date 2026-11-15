@@ -1,0 +1,28 @@
+defaults:
+  - experiment: first_round
+  - _self_
+
+seed: 0
+num_tasks: 4
+
+# directory written by experiments/sample.py; required by every scoring experiment
+draws_dir: null
+
+task:
+  num_options: 4
+  num_facts: 10
+  num_shared: 3
+  num_agents: 3
+  briefing_sizes: [1, 2]
+  margin: 1.0
+
+engine:
+  model: Qwen/Qwen3-0.6B
+  max_model_len: 4096
+  gpu_memory_utilization: 0.6
+  enforce_eager: true
+  batch_invariant: true
+
+hydra:
+  job:
+    chdir: false
