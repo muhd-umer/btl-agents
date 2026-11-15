@@ -2,10 +2,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from btl.env.tasks import PREAMBLE
+from btl.env.scene import OPTIONS_HEADING, PREAMBLE, SENDER_INSTRUCTION, SHARED_HEADING
 from btl.types import Task
-
-SENDER_INSTRUCTION = "Write one short message to the rest of the panel. Reply with the message itself and nothing else."
 
 
 def bullets(lines: Sequence[str]) -> str:
@@ -13,7 +11,7 @@ def bullets(lines: Sequence[str]) -> str:
 
 
 def context_block(task: Task) -> str:
-    """The shared context c: the decision, the finalists, and the panel packet F_0.
+    """The shared context c: the decision, the options, and the public facts F_0.
 
     Args:
         task: the instance
@@ -25,10 +23,10 @@ def context_block(task: Task) -> str:
         [
             PREAMBLE,
             "",
-            "Finalists:",
+            OPTIONS_HEADING,
             bullets(task.options),
             "",
-            "Panel packet, seen by everyone:",
+            SHARED_HEADING,
             bullets([task.fact_text(f) for f in task.shared]),
         ]
     )
@@ -53,7 +51,7 @@ def sender_prefix_ids(
     Args:
         tokenizer: the model tokenizer
         task: the instance
-        briefing_text: the panellist's own notes h_i, one per line
+        briefing_text: the agent's private briefing h_i, one per line
         transcript: prior messages w_t, already rendered one per line
 
     Returns:

@@ -5,6 +5,7 @@ import math
 import numpy as np
 import pytest
 
+from btl.env.scene import Observation
 from btl.env.tasks import (
     argmax_with_margin,
     generate_task,
@@ -52,7 +53,7 @@ def test_averaging_over_the_prior_never_reaches_the_best_option():
         assert all(choice != task.best_option for choice in uninformed_decision(task))
 
 
-def test_comparative_observations_move_two_finalists_at_once():
+def test_comparative_observations_move_two_options_at_once():
     seen = False
     for task in tasks():
         for fact in task.facts:
@@ -105,3 +106,34 @@ def test_impossible_arguments_raise(kwargs):
 def test_unsatisfiable_margin_raises():
     with pytest.raises(RuntimeError):
         generate_task(np.random.default_rng(0), margin=1e6, max_attempts=50)
+
+
+TOY = (
+    Observation("{a} already has the thing we need.", 3.0),
+    Observation("{a} cannot start for a year.", -6.0),
+    Observation("{a} is cheaper to run than {b}.", 2.0, -2.0),
+    Observation("{a} was mentioned favourably in passing.", 1.0),
+    Observation("{a} has an outstanding compliance finding.", -6.0),
+    Observation("{a} is nearer the depot.", 2.0),
+    Observation("{a} came recommended by the previous team.", 1.0),
+    Observation("{a} uses a stack nobody here knows.", -3.0),
+    Observation("{a} shares an office with us.", 0.0),
+    Observation("{a} has a logo we all dislike.", 0.0),
+)
+
+
+def test_the_generator_works_on_a_scene_it_has_never_seen():
+    """Nothing about the shipped scene may be baked into the generator."""
+    task = generate_task(
+        np.random.default_rng(0),
+        option_names=("Alpha", "Beta", "Gamma"),
+        observations=TOY,
+        num_options=3,
+        num_facts=9,
+        num_shared=3,
+        briefing_sizes=(2,),
+    )
+    assert set(task.options) <= {"Alpha", "Beta", "Gamma"}
+    assert all(any(name in fact.text for name in task.options) for fact in task.facts)
+    assert hidden_profile_holds(task, task.briefings, margin=1.0)
+    assert all(choice != task.best_option for choice in uninformed_decision(task))

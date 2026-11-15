@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from btl.controls import replay_errors
+from btl.controls import replay_err
 from btl.env.dialogue import draw_estimator_samples, run_dialogue, verify_prompts
 
 pytestmark = pytest.mark.gpu
@@ -21,14 +21,14 @@ def test_scoring_reproduces_the_logprob_the_sender_reported(backend, task):
         samples=4,
         max_tokens=24,
     )
-    errors = replay_errors(backend, task, draws)
+    errors = replay_err(backend, task, draws)
     assert np.abs(errors).max() < TOLERANCE
 
 
 def test_replay_holds_for_dialogue_turns_with_history(backend, task):
     draws = run_dialogue(backend, task, task_index=0, rounds=1, max_tokens=24)
     assert any(d.index > 0 for d in draws)
-    assert np.abs(replay_errors(backend, task, draws)).max() < TOLERANCE
+    assert np.abs(replay_err(backend, task, draws)).max() < TOLERANCE
 
 
 def test_saved_prompts_still_render_identically(backend, task):
