@@ -37,6 +37,10 @@ class LMBackend(Protocol):
         self, prefixes: Sequence[Sequence[int]], spans: Sequence[Sequence[int]]
     ) -> list[float]: ...
 
+    def generate_structured(
+        self, prompts: Sequence[Sequence[int]], max_tokens: int, schema: dict
+    ) -> list[Generation]: ...
+
 
 class VLLMBackend:
     def __init__(
@@ -52,6 +56,7 @@ class VLLMBackend:
             enable_batch_invariance()
 
         from vllm import LLM
+        from vllm.config import StructuredOutputsConfig
 
         self.model = model
         self.batch_invariant = batch_invariant
@@ -64,6 +69,11 @@ class VLLMBackend:
             enable_prefix_caching=True,
             disable_log_stats=True,
             seed=seed,
+            # whitespace is only suppressible engine-side; left on, the grammar emits runaway
+            # indentation and a nested object overruns any sane token budget
+            structured_outputs_config=StructuredOutputsConfig(
+                backend="xgrammar", disable_any_whitespace=True
+            ),
         )
         self._tokenizer = self._llm.get_tokenizer()
 
@@ -142,6 +152,50 @@ class VLLMBackend:
                     text=completion.text,
                     finish_reason=completion.finish_reason,
                     cumulative_logprob=float(completion.cumulative_logprob),
+                )
+            )
+        return generations
+
+    def generate_structured(
+        self, prompts: Sequence[Sequence[int]], max_tokens: int, schema: dict
+    ) -> list[Generation]:
+        """Greedy generation constrained to a json schema.
+
+        Greedy is right here because the caller is a measurement instrument rather than a
+        policy: a parse has to be a deterministic function of the message it reads
+
+        Args:
+            prompts: token-id prefixes
+            max_tokens: cap on the generated json
+            schema: json schema the output must satisfy
+
+        Returns:
+            One Generation per prompt, in order
+        """
+        from vllm import SamplingParams, TokensPrompt
+        from vllm.sampling_params import StructuredOutputsParams
+
+        params = SamplingParams(
+            temperature=0.0,
+            max_tokens=max_tokens,
+            structured_outputs=StructuredOutputsParams(json=schema),
+        )
+        outputs = self._llm.generate(
+            [TokensPrompt(prompt_token_ids=list(prompt)) for prompt in prompts],
+            params,
+            use_tqdm=False,
+        )
+        generations = []
+        for output in outputs:
+            completion = output.outputs[0]
+            if not completion.token_ids:
+                raise RuntimeError("vllm returned an empty structured completion")
+            generations.append(
+                Generation(
+                    token_ids=tuple(completion.token_ids),
+                    text=completion.text,
+                    finish_reason=completion.finish_reason,
+                    cumulative_logprob=0.0,
                 )
             )
         return generations
