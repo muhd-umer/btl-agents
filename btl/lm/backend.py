@@ -11,11 +11,6 @@ from btl.types import Generation
 def enable_batch_invariance() -> None:
     """Make vllm's logprobs independent of batch composition.
 
-    Without this the same message scored against the same hypothesis shifts by up to a few
-    tenths of a nat depending on what else shares the batch, and under cuda graphs by more
-    than a nat. The posterior only depends on differences between hypotheses, but those drift
-    too, which is the same order as the form gain this project measures
-
     Raises:
         RuntimeError: if vllm was already imported, since the flag is read at import time
     """

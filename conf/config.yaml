@@ -33,7 +33,7 @@ engine:
   model: Qwen/Qwen3-0.6B
   max_model_len: 4096
   gpu_memory_utilization: 0.6
-  enforce_eager: true
+  enforce_eager: false
   batch_invariant: true
 
 hydra:
