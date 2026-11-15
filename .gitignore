@@ -5,12 +5,11 @@ __pycache__/
 misc/
 wandb/
 wandb/*
-results/
-results/*
 .DS_Store
 uv.lock
 .conda/
 eval/
+logs/
 
 # C extensions
 *.so
@@ -221,8 +220,7 @@ __marimo__/
 .agent/
 .github/
 .claude/
-data/
-logs/
+
 # hydra
 outputs/
 multirun/
