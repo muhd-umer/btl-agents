@@ -223,3 +223,6 @@ __marimo__/
 .claude/
 data/
 logs/
+# hydra
+outputs/
+multirun/

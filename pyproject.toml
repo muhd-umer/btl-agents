@@ -1,8 +1,53 @@
 [project]
 name = "btl-agents"
 version = "0.1.0"
-description = "Add your description here"
+description = "Reading between the lines in LLM agent teams"
 readme = "README.md"
 authors = [{ name = "muhd-umer", email = "thisismumer@gmail.com" }]
-requires-python = ">=3.12"
-dependencies = []
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "vllm==0.33.0",
+    "torch==2.14.0",
+    "transformers",
+    "hf-transfer",
+    "hydra-core",
+    "wandb",
+    "polars",
+    "scipy",
+    "matplotlib",
+    "rich",
+    "flashinfer-cubin==0.7.2.post1",
+    "flashinfer-jit-cache==0.7.2.post1",
+]
+
+[dependency-groups]
+dev = ["ipykernel"]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+override-dependencies = [
+    "flashinfer-jit-cache-sm110a; platform_machine == 'aarch64'",
+    "flashinfer-jit-cache-sm121a; platform_machine == 'aarch64'",
+]
+
+[[tool.uv.index]]
+name = "flashinfer"
+url = "https://flashinfer.ai/whl/"
+explicit = true
+
+[[tool.uv.index]]
+name = "flashinfer-cu130"
+url = "https://flashinfer.ai/whl/cu130/"
+
+[tool.uv.sources]
+flashinfer-cubin = { index = "flashinfer" }
+flashinfer-jit-cache = { index = "flashinfer-cu130" }
+flashinfer-jit-cache-sm80 = { index = "flashinfer-cu130" }
+flashinfer-jit-cache-sm89 = { index = "flashinfer-cu130" }
+flashinfer-jit-cache-sm90a = { index = "flashinfer-cu130" }
+flashinfer-jit-cache-sm100a = { index = "flashinfer-cu130" }
+flashinfer-jit-cache-sm103a = { index = "flashinfer-cu130" }
+flashinfer-jit-cache-sm110a = { index = "flashinfer-cu130" }
+flashinfer-jit-cache-sm121a = { index = "flashinfer-cu130" }
+flashinfer-jit-cache-sm120f = { index = "flashinfer-cu130" }
