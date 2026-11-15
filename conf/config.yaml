@@ -10,11 +10,24 @@ draws_dir: null
 
 task:
   num_options: 4
-  num_facts: 10
-  num_shared: 3
+  num_facts: 12
+  num_shared: 4
   num_agents: 3
-  briefing_sizes: [1, 2]
+  briefing_sizes: [2, 3]
   margin: 1.0
+
+# which L(m) implementation to use
+parser: hybrid
+hybrid:
+  facts: judge
+  recommendation: guided
+  stance: judge
+
+controls:
+  # in nats
+  replay_tolerance: 0.01
+  rel_err_tolerance: 0.01
+  calibration_bins: 10
 
 engine:
   model: Qwen/Qwen3-0.6B
