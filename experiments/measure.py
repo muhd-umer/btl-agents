@@ -8,12 +8,15 @@ import numpy as np
 from hydra.core.hydra_config import HydraConfig
 from omegaconf import DictConfig, OmegaConf
 
+from btl.controls import batch_invariance_err
 from btl.env.dialogue import draws_to_utterances, verify_prompts
-from btl.inference.posterior import DegeneratePosterior, decisions, speaker_posteriors
+from btl.inference.beliefs import speaker_posteriors
+from btl.inference.posterior import DegeneratePosterior, decisions
 from btl.lm.backend import VLLMBackend
 from btl.metrics.cost import bits_per_token
 from btl.metrics.information import gains, recovered_information
 from btl.receivers.exact import ExactDecoder
+from btl.receivers.parse import build_parser
 from btl.receivers.naive import NaiveLiteral
 from btl.receivers.pragmatic import PragmaticLiteral
 from btl.records import load_draws, load_tasks, save_frame, save_metadata
@@ -22,11 +25,13 @@ log = logging.getLogger("btl.measure")
 
 
 def build_receivers(cfg: DictConfig, backend: VLLMBackend) -> dict:
+    parser = build_parser(cfg.parser, backend)
     available = {
-        "naive_literal": lambda: NaiveLiteral(backend),
+        "naive_literal": lambda: NaiveLiteral(parser),
         "exact_decoder": lambda: ExactDecoder(backend),
         "pragmatic_literal": lambda: PragmaticLiteral(
             backend,
+            parser,
             max_tokens=cfg.dialogue.max_tokens,
             samples=cfg.pragmatic.samples,
             smoothing=cfg.pragmatic.smoothing,
@@ -63,6 +68,16 @@ def main(cfg: DictConfig) -> None:
         seed=cfg.seed,
     )
     receivers = build_receivers(cfg, backend)
+
+    probe = next(d for d in draws if d.kind == "estimator")
+    noise_floor = batch_invariance_err(
+        backend, tasks[probe.task], probe.generation.token_ids
+    )
+    log.info(
+        "noise floor: repeat rel err %.3e nats, one call per hypothesis %.3e nats",
+        noise_floor["repeat_rel_err"],
+        noise_floor["single_rel_err"],
+    )
 
     likelihood_rows, decision_rows, summary_rows = [], [], []
     for index, task in enumerate(tasks):
@@ -190,9 +205,10 @@ def main(cfg: DictConfig) -> None:
         {
             "draws_dir": str(source),
             "model": cfg.engine.model,
+            "parser": cfg.parser,
             "enforce_eager": cfg.engine.enforce_eager,
             "batch_invariant": cfg.engine.batch_invariant,
-            "noise_floor_nats": None,
+            "noise_floor_nats": noise_floor,
             "config": OmegaConf.to_container(cfg, resolve=True),
         },
     )

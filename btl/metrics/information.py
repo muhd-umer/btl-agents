@@ -82,6 +82,20 @@ def gains(exact: float, literal: float, naive: float) -> dict[str, float]:
     return {"pragmatic_gain": literal - naive, "form_gain": exact - literal}
 
 
+def posterior_probabilities(log_scores: np.ndarray, log_prior: np.ndarray) -> np.ndarray:
+    """Normalized posterior over hypotheses for each sample.
+
+    Args:
+        log_scores: (S, |H|) log likelihoods in nats
+        log_prior: (|H|,) log p(h)
+
+    Returns:
+        An (S, |H|) array of probabilities
+    """
+    log_joint = log_prior[None, :] + log_scores
+    return np.exp(log_joint - logsumexp(log_joint, axis=1, keepdims=True))
+
+
 def posterior_entropy(log_scores: np.ndarray, log_prior: np.ndarray) -> np.ndarray:
     """Entropy in bits of each sample's posterior over hypotheses.
 
@@ -92,10 +106,101 @@ def posterior_entropy(log_scores: np.ndarray, log_prior: np.ndarray) -> np.ndarr
     Returns:
         An (S,) array of entropies
     """
-    log_joint = log_prior[None, :] + log_scores
-    log_posterior = log_joint - logsumexp(log_joint, axis=1, keepdims=True)
-    posterior = np.exp(log_posterior)
-    return (
-        -np.sum(np.where(posterior > 0, posterior * log_posterior, 0.0), axis=1)
-        / NATS_PER_BIT
-    )
+    posterior = posterior_probabilities(log_scores, log_prior)
+    safe = np.where(posterior > 0, posterior, 1.0)
+    return -np.sum(posterior * np.log2(safe), axis=1)
+
+
+def entropy_vs_log_loss(
+    log_scores: np.ndarray, true_index: np.ndarray, log_prior: np.ndarray
+) -> tuple[float, float]:
+    """Mean posterior entropy against the posterior's log loss.
+
+    The log loss is the mean surprisal of the true hypothesis, -log q(h_true). A correct
+    posterior satisfies E[H(q)] = E[-log q(h_true)], because the truth is then distributed as
+    q. An overconfident decoder reports less entropy than log loss, an underconfident one more
+
+    Args:
+        log_scores: (S, |H|) log likelihoods in nats
+        true_index: (S,) index of the hypothesis each sample was drawn from
+        log_prior: (|H|,) log p(h)
+
+    Returns:
+        Mean entropy and log loss, both in bits
+    """
+    posterior = posterior_probabilities(log_scores, log_prior)
+    truth = posterior[np.arange(len(true_index)), true_index]
+    entropy = posterior_entropy(log_scores, log_prior)
+    return float(np.mean(entropy)), float(np.mean(-np.log2(truth)))
+
+
+def reliability_diagram(probabilities: np.ndarray, outcomes: np.ndarray, bins: int = 10) -> dict:
+    """Predicted probability against observed frequency, bin by bin.
+
+    A calibrated decoder lies on the diagonal: among the hypotheses it assigns probability p,
+    a p fraction really are the true one. The summary is the expected calibration error, the
+    count-weighted mean gap between the two
+
+    Args:
+        probabilities: flat array of posterior probabilities assigned to hypotheses
+        outcomes: boolean array, True where that hypothesis was the true one
+        bins: number of equal-width bins over [0, 1]
+
+    Returns:
+        Per-bin mean predicted probability, observed frequency and count, plus `ece`
+    """
+    if probabilities.shape != outcomes.shape:
+        raise ValueError(f"{probabilities.shape} probabilities but {outcomes.shape} outcomes")
+
+    edges = np.linspace(0.0, 1.0, bins + 1)
+    index = np.clip(np.digitize(probabilities, edges[1:-1]), 0, bins - 1)
+    predicted, observed, counts = [], [], []
+    for b in range(bins):
+        mask = index == b
+        counts.append(int(mask.sum()))
+        predicted.append(float(probabilities[mask].mean()) if mask.any() else float("nan"))
+        observed.append(float(outcomes[mask].mean()) if mask.any() else float("nan"))
+
+    counts_array = np.array(counts, dtype=float)
+    gaps = np.abs(np.array(predicted) - np.array(observed))
+    populated = counts_array > 0
+    error = float(np.sum(gaps[populated] * counts_array[populated]) / counts_array.sum())
+    return {"predicted": predicted, "observed": observed, "counts": counts, "ece": error}
+
+
+def null_information(log_scores: np.ndarray, log_prior: np.ndarray) -> float:
+    """What G(q) becomes when the message is paired with a briefing drawn independently of it.
+
+    Pairing at random leaves -E[KL(prior || posterior)], which is strictly negative for any
+    decoder that conditions on the message at all. A value near zero is the failure signal: it
+    means the posterior barely moved off the prior
+
+    Args:
+        log_scores: (S, |H|) log likelihoods in nats
+        log_prior: (|H|,) log p(h)
+
+    Returns:
+        The exact expectation in bits, with no sampling noise
+    """
+    posterior = posterior_probabilities(log_scores, log_prior)
+    prior = np.exp(log_prior)[None, :]
+    ratio = np.where(posterior > 0, np.log2(np.where(posterior > 0, posterior, 1.0) / prior), -np.inf)
+    return float(np.mean(np.sum(prior * ratio, axis=1)))
+
+
+def permutation_information(
+    log_scores: np.ndarray, true_index: np.ndarray, log_prior: np.ndarray, rng: np.random.Generator
+) -> Information:
+    """G(q) recomputed after permuting which message belongs to which briefing.
+
+    Args:
+        log_scores: (S, |H|) log likelihoods in nats
+        true_index: (S,) index of the hypothesis each sample was drawn from
+        log_prior: (|H|,) log p(h)
+        rng: source of the permutation
+
+    Returns:
+        The estimate under the shuffled pairing, which should match
+        null_information up to sampling noise
+    """
+    return recovered_information(log_scores, rng.permutation(true_index), log_prior)
