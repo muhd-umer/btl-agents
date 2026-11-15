@@ -21,7 +21,12 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["ipykernel"]
+dev = ["ipykernel", "pytest"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+markers = ["gpu: needs a cuda device and loads a model"]
 
 [tool.uv]
 package = false
