@@ -137,6 +137,25 @@ def draw_estimator_samples(
     ]
 
 
+def draw_contexts(task: Task, draws: Sequence[Draw]) -> list[tuple[Draw, list[str]]]:
+    """Pair every saved draw with the transcript its sender was conditioned on.
+
+    Args:
+        task: the instance the draws belong to
+        draws: every draw of that task
+
+    Returns:
+        One (draw, transcript) pair per draw, dialogue turns first and in order
+    """
+    ordered = [d for d in sorted(draws, key=lambda d: d.index) if d.kind == "dialogue"]
+    utterances = [
+        Utterance(speaker=d.speaker, generation=d.generation) for d in ordered
+    ]
+
+    pairs = [(d, transcript_lines(utterances[:turn])) for turn, d in enumerate(ordered)]
+    return pairs + [(d, []) for d in draws if d.kind == "estimator"]
+
+
 def verify_prompts(tokenizer, task: Task, draws: Sequence[Draw]) -> None:
     """Confirm every saved message is about to be scored under the prompt it came from.
 
@@ -148,14 +167,10 @@ def verify_prompts(tokenizer, task: Task, draws: Sequence[Draw]) -> None:
     Raises:
         RuntimeError: if any draw's prompt no longer renders to the hash it was saved with
     """
-    ordered = [d for d in sorted(draws, key=lambda d: d.index) if d.kind == "dialogue"]
-    utterances = [Utterance(speaker=d.speaker, generation=d.generation) for d in ordered]
-
-    pairs = [(d, transcript_lines(utterances[:turn])) for turn, d in enumerate(ordered)]
-    pairs += [(d, []) for d in draws if d.kind == "estimator"]
-
-    for draw, transcript in pairs:
-        prefix = sender_prefix_ids(tokenizer, task, task.hypothesis_text(draw.hypothesis), transcript)
+    for draw, transcript in draw_contexts(task, draws):
+        prefix = sender_prefix_ids(
+            tokenizer, task, task.hypothesis_text(draw.hypothesis), transcript
+        )
         if prompt_hash(prefix) != draw.prompt_hash:
             raise RuntimeError(
                 f"task {draw.task} {draw.kind} draw {draw.index} was generated under prompt "

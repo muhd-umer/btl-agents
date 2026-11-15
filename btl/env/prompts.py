@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from btl.env.tasks import PREAMBLE
 from btl.types import Task
 
-SENDER_INSTRUCTION = "Write one short message to your team. Reply with the message itself and nothing else."
+SENDER_INSTRUCTION = "Write one short message to the rest of the panel. Reply with the message itself and nothing else."
 
 
 def bullets(lines: Sequence[str]) -> str:
@@ -13,7 +13,7 @@ def bullets(lines: Sequence[str]) -> str:
 
 
 def context_block(task: Task) -> str:
-    """The shared context c: the task, the options, and the public facts F_0.
+    """The shared context c: the decision, the finalists, and the panel packet F_0.
 
     Args:
         task: the instance
@@ -25,10 +25,10 @@ def context_block(task: Task) -> str:
         [
             PREAMBLE,
             "",
-            "Options:",
+            "Finalists:",
             bullets(task.options),
             "",
-            "Shared report, known to everyone:",
+            "Panel packet, seen by everyone:",
             bullets([task.fact_text(f) for f in task.shared]),
         ]
     )
@@ -53,7 +53,7 @@ def sender_prefix_ids(
     Args:
         tokenizer: the model tokenizer
         task: the instance
-        briefing_text: the private facts h_i, one per line
+        briefing_text: the panellist's own notes h_i, one per line
         transcript: prior messages w_t, already rendered one per line
 
     Returns:
@@ -63,7 +63,7 @@ def sender_prefix_ids(
     if transcript:
         parts.append(transcript_block(transcript))
     parts += [
-        "Your private briefing, which no one else has seen:\n" + bullets(briefing_text),
+        "Your own notes, which no one else has seen:\n" + bullets(briefing_text),
         SENDER_INSTRUCTION,
     ]
     return tokenizer.apply_chat_template(
