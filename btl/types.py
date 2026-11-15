@@ -8,6 +8,63 @@ import numpy as np
 
 
 @dataclass(frozen=True)
+class Vocabulary:
+    """Nouns a scene lends to the scene-agnostic parsers.
+
+    L(m) reads messages better when the question is phrased in the scene's own terms, so the
+    wording is supplied rather than hard-coded or stripped out
+    """
+
+    speaker_noun: str
+    group_noun: str
+    option_noun: str
+    options_noun: str
+    choice_noun: str
+
+
+@dataclass(frozen=True)
+class Observation:
+    """A thing an agent might know, with what it should do to the decision.
+
+    Templates name options by slot so the same observation can land on any of them, and a task
+    never uses a template twice, which keeps two facts in one pool from reading as
+    near-paraphrases of each other
+
+    Attributes:
+        text: the observation, with {a} and optionally {b} to bind
+        primary: effect on option a
+        secondary: effect on option b, for comparative observations
+    """
+
+    text: str
+    primary: float
+    secondary: float = 0.0
+
+    @property
+    def comparative(self) -> bool:
+        return "{b}" in self.text
+
+
+@dataclass(frozen=True)
+class Scene:
+    """Everything that names what a decision is about.
+
+    Carried on the Task rather than read from a module global, so several scenes coexist in
+    one process and a task can never be rendered or parsed in another scene's voice
+    """
+
+    name: str
+    preamble: str
+    option_names: tuple[str, ...]
+    observations: tuple[Observation, ...]
+    options_heading: str
+    shared_heading: str
+    briefing_heading: str
+    sender_instruction: str
+    vocabulary: Vocabulary
+
+
+@dataclass(frozen=True)
 class Fact:
     """One consideration, with what it does to every option's score."""
 
@@ -26,6 +83,7 @@ class Task:
     the generator draws from
     """
 
+    scene: Scene
     options: tuple[str, ...]
     facts: tuple[Fact, ...]
     shared: tuple[int, ...]

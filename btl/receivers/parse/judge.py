@@ -14,18 +14,19 @@ from btl.receivers.parse.base import (
 )
 from btl.types import Task
 
-PREFACE = 'A teammate sent this message:\n\n"{message}"\n\n'
+PREFACE = 'A {speaker_noun} sent this message:\n\n"{message}"\n\n'
 FACT_QUESTION = (
     PREFACE
     + 'Statement: "{statement}"\n\nDoes the message state this? Answer Yes or No.'
 )
 RECOMMENDATION_QUESTION = (
     PREFACE
-    + 'Which option does the message recommend? Answer with the option name, or "None".'
+    + 'Which {option_noun} does the message recommend? Answer with the name, or "None".'
 )
 STANCE_QUESTION = (
     PREFACE
-    + "Is the message for, against, or neutral about {option}? Answer with one word."
+    + "Is the message for, against, or neutral about {option} as the {choice_noun}? "
+    "Answer with one word."
 )
 
 VERDICTS = ("Yes", "No")
@@ -75,7 +76,9 @@ class JudgeParser:
             for fact in pool:
                 prefix = self._prefix(
                     FACT_QUESTION.format(
-                        message=message.strip(), statement=task.fact_text(fact)
+                        message=message.strip(),
+                        statement=task.fact_text(fact),
+                        **vars(task.scene.vocabulary),
                     )
                 )
                 for ids in verdicts:
@@ -103,20 +106,30 @@ class JudgeParser:
             body = message.strip()
             for fact in pool:
                 prefix = self._prefix(
-                    FACT_QUESTION.format(message=body, statement=task.fact_text(fact))
+                    FACT_QUESTION.format(
+                        message=body,
+                        statement=task.fact_text(fact),
+                        **vars(task.scene.vocabulary),
+                    )
                 )
                 for ids in verdicts:
                     prefixes.append(prefix)
                     spans.append(ids)
 
-            prefix = self._prefix(RECOMMENDATION_QUESTION.format(message=body))
+            prefix = self._prefix(
+                RECOMMENDATION_QUESTION.format(
+                    message=body, **vars(task.scene.vocabulary)
+                )
+            )
             for ids in answers:
                 prefixes.append(prefix)
                 spans.append(ids)
 
             for option in task.options:
                 prefix = self._prefix(
-                    STANCE_QUESTION.format(message=body, option=option)
+                    STANCE_QUESTION.format(
+                        message=body, option=option, **vars(task.scene.vocabulary)
+                    )
                 )
                 for ids in stances:
                     prefixes.append(prefix)

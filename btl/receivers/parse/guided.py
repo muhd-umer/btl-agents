@@ -13,11 +13,11 @@ from btl.receivers.parse.base import (
 )
 from btl.types import Task
 
-PROMPT = """A teammate sent this message to their team:
+PROMPT = """A {speaker_noun} sent this message to their {group_noun}:
 
 "{message}"
 
-The options under discussion are:
+The {options_noun} under discussion are:
 {options}
 
 These statements may or may not appear in the message:
@@ -25,11 +25,11 @@ These statements may or may not appear in the message:
 
 Report only what the message actually states.
 - stated: one true/false per statement above, in order. Answer true only if the message
-  asserts that exact statement, including which option it is about. A message that attaches
-  the right property to the wrong option has not stated it. Do not mark a statement the
+  asserts that exact statement, including which {option_noun} it is about. A message that
+  attaches the right property to the wrong {option_noun} has not stated it. Do not mark a statement the
   message merely implies.
-- recommended_option_number: the option the message recommends, or 0 if it recommends none
-- stance_per_option: one of "for", "against" or "neutral" for each option, in the order listed"""
+- recommended_option_number: the {option_noun} the message recommends, or 0 if it recommends none
+- stance_per_option: one of "for", "against" or "neutral" for each {option_noun}, in the order listed"""
 
 MAX_TOKENS = 512
 
@@ -88,6 +88,7 @@ class GuidedParser:
                             message=message.strip(),
                             options=options,
                             statements=statements,
+                            **vars(task.scene.vocabulary),
                         ),
                     }
                 ],

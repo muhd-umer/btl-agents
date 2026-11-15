@@ -1,12 +1,10 @@
 from __future__ import annotations
 
 import itertools
-from collections.abc import Sequence
-
 import numpy as np
 
-from btl.env.scene import OBSERVATIONS, OPTION_NAMES, Observation
-from btl.types import Fact, Task
+from btl.env.scenes import HIRING
+from btl.types import Fact, Scene, Task
 
 
 def argmax_with_margin(scores: np.ndarray, margin: float) -> int | None:
@@ -75,8 +73,7 @@ def hidden_profile_holds(task: Task, briefings: tuple[int, ...], margin: float) 
 
 def generate_task(
     rng: np.random.Generator,
-    option_names: Sequence[str] = OPTION_NAMES,
-    observations: Sequence[Observation] = OBSERVATIONS,
+    scene: Scene = HIRING,
     num_options: int = 4,
     num_facts: int = 12,
     num_shared: int = 4,
@@ -92,8 +89,8 @@ def generate_task(
 
     Args:
         rng: numpy generator, the only source of randomness
-        option_names: the scene's pool of option labels to draw K from
-        observations: the scene's pool of fact templates to draw num_facts from
+        scene: supplies the option labels, the observation pool and the wording; it is stamped
+            on the Task so rendering and parsing can never use another scene's voice
         num_options: K, the number of options
         num_facts: size of the whole fact pool F
         num_shared: size of the public subset F_0
@@ -109,13 +106,13 @@ def generate_task(
         ValueError: if the arguments cannot produce a valid pool
         RuntimeError: if no instance is found within max_attempts
     """
-    if num_options > len(option_names):
+    if num_options > len(scene.option_names):
         raise ValueError(
-            f"only {len(option_names)} option names available, {num_options} requested"
+            f"scene {scene.name!r} has {len(scene.option_names)} option names, {num_options} requested"
         )
-    if num_facts > len(observations):
+    if num_facts > len(scene.observations):
         raise ValueError(
-            f"only {len(observations)} observation templates, {num_facts} requested"
+            f"scene {scene.name!r} has {len(scene.observations)} observations, {num_facts} requested"
         )
     if num_options < 2:
         raise ValueError("comparative observations need at least two options")
@@ -124,14 +121,16 @@ def generate_task(
 
     for _ in range(max_attempts):
         options = tuple(
-            option_names[i]
-            for i in rng.choice(len(option_names), size=num_options, replace=False)
+            scene.option_names[i]
+            for i in rng.choice(
+                len(scene.option_names), size=num_options, replace=False
+            )
         )
-        chosen = rng.choice(len(observations), size=num_facts, replace=False)
+        chosen = rng.choice(len(scene.observations), size=num_facts, replace=False)
 
         facts = []
         for index in chosen:
-            template = observations[index]
+            template = scene.observations[index]
             effects = [0.0] * num_options
             if template.comparative:
                 a, b = rng.choice(num_options, size=2, replace=False)
@@ -165,6 +164,7 @@ def generate_task(
             continue
 
         task = Task(
+            scene=scene,
             options=options,
             facts=facts,
             shared=shared,

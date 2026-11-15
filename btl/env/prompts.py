@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from btl.env.scene import OPTIONS_HEADING, PREAMBLE, SENDER_INSTRUCTION, SHARED_HEADING
 from btl.types import Task
 
 
@@ -19,14 +18,15 @@ def context_block(task: Task) -> str:
     Returns:
         Text every agent sees identically
     """
+    scene = task.scene
     return "\n".join(
         [
-            PREAMBLE,
+            scene.preamble,
             "",
-            OPTIONS_HEADING,
+            scene.options_heading,
             bullets(task.options),
             "",
-            SHARED_HEADING,
+            scene.shared_heading,
             bullets([task.fact_text(f) for f in task.shared]),
         ]
     )
@@ -61,8 +61,8 @@ def sender_prefix_ids(
     if transcript:
         parts.append(transcript_block(transcript))
     parts += [
-        "Your own notes, which no one else has seen:\n" + bullets(briefing_text),
-        SENDER_INSTRUCTION,
+        task.scene.briefing_heading + "\n" + bullets(briefing_text),
+        task.scene.sender_instruction,
     ]
     return tokenizer.apply_chat_template(
         [{"role": "user", "content": "\n\n".join(parts)}],

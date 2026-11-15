@@ -6,6 +6,7 @@ from pathlib import Path
 
 import polars as pl
 
+from btl.env.scenes import get_scene
 from btl.types import Draw, Fact, Generation, Task
 
 DRAW_SCHEMA = {
@@ -32,6 +33,7 @@ def save_tasks(path: Path, tasks: Sequence[Task]) -> None:
     """
     payload = [
         {
+            "scene": task.scene.name,
             "options": list(task.options),
             "facts": [{"text": f.text, "effects": list(f.effects)} for f in task.facts],
             "shared": list(task.shared),
@@ -47,6 +49,7 @@ def save_tasks(path: Path, tasks: Sequence[Task]) -> None:
 def load_tasks(path: Path) -> list[Task]:
     return [
         Task(
+            scene=get_scene(entry["scene"]),
             options=tuple(entry["options"]),
             facts=tuple(
                 Fact(text=f["text"], effects=tuple(f["effects"]))

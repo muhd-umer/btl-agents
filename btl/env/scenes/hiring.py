@@ -1,44 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-
-# everything below names what this particular decision is about; a new scene replaces
-# this file and nothing else
-OPTION_NAMES = ("Priya", "Deniz", "Marcus", "Nadia", "Tomas", "Imani")
-
-PREAMBLE = (
-    "Your hiring panel is deciding which finalist to offer the staff engineer role to. "
-    "Exactly one is the right call once everything the panel collectively knows is on the table."
-)
-
-OPTIONS_HEADING = "Finalists:"
-SHARED_HEADING = "Panel packet, seen by everyone:"
-BRIEFING_HEADING = "Your own notes, which no one else has seen:"
-SENDER_INSTRUCTION = "Write one short message to the rest of the panel. Reply with the message itself and nothing else."
-
-
-@dataclass(frozen=True)
-class Observation:
-    """A thing an agent might know, with what it should do to the decision.
-
-    Templates name options by slot so the same observation can land on any of them, and a task
-    never uses a template twice, which is what keeps two facts in the same pool from reading
-    as near-paraphrases of each other
-
-    Attributes:
-        text: the observation, with {a} and optionally {b} to bind
-        primary: effect on option a
-        secondary: effect on option b, for comparative observations
-    """
-
-    text: str
-    primary: float
-    secondary: float = 0.0
-
-    @property
-    def comparative(self) -> bool:
-        return "{b}" in self.text
-
+from btl.types import Observation, Scene, Vocabulary
 
 OBSERVATIONS: tuple[Observation, ...] = (
     # disqualifying
@@ -142,4 +104,29 @@ OBSERVATIONS: tuple[Observation, ...] = (
     Observation("{a} used a tablet rather than a laptop for the design round.", 0.0),
     Observation("{a} has a long commute but is content to relocate.", 0.0),
     Observation("{a} brought printed copies of their own notes.", 0.0),
+)
+
+
+HIRING = Scene(
+    name="hiring",
+    preamble=(
+        "Your hiring panel is deciding which finalist to offer the staff engineer role to. "
+        "Exactly one is the right call once everything the panel collectively knows is on the table."
+    ),
+    option_names=("Priya", "Deniz", "Marcus", "Nadia", "Tomas", "Imani"),
+    observations=OBSERVATIONS,
+    options_heading="Finalists:",
+    shared_heading="Panel packet, seen by everyone:",
+    briefing_heading="Your own notes, which no one else has seen:",
+    sender_instruction=(
+        "Write one short message to the rest of the panel. "
+        "Reply with the message itself and nothing else."
+    ),
+    vocabulary=Vocabulary(
+        speaker_noun="panellist",
+        group_noun="hiring panel",
+        option_noun="finalist",
+        options_noun="finalists",
+        choice_noun="hire",
+    ),
 )
