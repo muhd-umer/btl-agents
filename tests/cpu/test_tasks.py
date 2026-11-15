@@ -5,7 +5,12 @@ import math
 import numpy as np
 import pytest
 
-from btl.env.tasks import argmax_with_margin, generate_task, hidden_profile_holds
+from btl.env.tasks import (
+    argmax_with_margin,
+    generate_task,
+    hidden_profile_holds,
+    uninformed_decision,
+)
 
 
 def tasks(count: int = 20, **kwargs):
@@ -25,6 +30,13 @@ def test_shared_facts_alone_point_at_the_wrong_option():
         assert public != task.best_option
 
 
+def test_every_fact_is_a_distinct_observation():
+    """No two facts in a pool may be near-paraphrases, which is what invites misattribution."""
+    for task in tasks():
+        texts = [fact.text for fact in task.facts]
+        assert len(set(texts)) == len(texts)
+
+
 def test_no_agent_can_decide_alone():
     for task in tasks():
         for briefing in task.briefings:
@@ -35,6 +47,21 @@ def test_no_agent_can_decide_alone():
             )
 
 
+def test_averaging_over_the_prior_never_reaches_the_best_option():
+    for task in tasks():
+        assert all(choice != task.best_option for choice in uninformed_decision(task))
+
+
+def test_comparative_observations_move_two_finalists_at_once():
+    seen = False
+    for task in tasks():
+        for fact in task.facts:
+            nonzero = [e for e in fact.effects if e != 0.0]
+            assert len(nonzero) <= 2
+            seen |= len(nonzero) == 2
+    assert seen
+
+
 def test_pooling_every_briefing_recovers_the_best_option():
     for task in tasks():
         mask = task.shared_mask()
@@ -43,10 +70,11 @@ def test_pooling_every_briefing_recovers_the_best_option():
         assert argmax_with_margin(task.effects[mask].sum(0), 1.0) == task.best_option
 
 
-def test_hypothesis_set_is_every_briefing_of_admissible_size():
-    task = tasks(1)[0]
+@pytest.mark.parametrize("sizes", [(1, 2), (2, 3), (3,)])
+def test_hypothesis_set_is_every_briefing_of_admissible_size(sizes):
+    task = tasks(1, briefing_sizes=sizes)[0]
     private = len(task.facts) - len(task.shared)
-    assert len(task.hypotheses) == private + math.comb(private, 2)
+    assert len(task.hypotheses) == sum(math.comb(private, size) for size in sizes)
 
 
 def test_hypothesis_masks_match_the_hypothesis_tuples():

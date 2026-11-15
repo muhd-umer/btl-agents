@@ -66,26 +66,20 @@ def test_a_posterior_concentrated_on_the_truth_recovers_the_best_option():
             assert chosen == task.best_option
 
 
-def test_the_prior_alone_is_well_short_of_the_oracle():
-    """The uninformed floor is not chance.
-
-    The generator only forbids a point belief -- shared facts plus one agent's own briefing --
-    from reaching the best option. Averaging over the uniform prior already injects the
-    expected pull of the dealbreakers sitting in the private pool, so a receiver that recovers
-    nothing is still right well above 1/K. Accuracy has to be read against this floor
-    """
+def test_the_uninformed_floor_is_zero_and_the_oracle_is_perfect():
     rng = np.random.default_rng(2)
     prior_hits = oracle_hits = total = 0
-    for _ in range(50):
+    for _ in range(30):
         task = generate_task(rng)
         flat = {i: np.exp(task.log_prior) for i in range(task.num_agents)}
-        truth = point_mass(task)
         prior_hits += sum(o == task.best_option for o in decisions(task, flat))
-        oracle_hits += sum(o == task.best_option for o in decisions(task, truth))
+        oracle_hits += sum(
+            o == task.best_option for o in decisions(task, point_mass(task))
+        )
         total += task.num_agents
 
     assert oracle_hits == total
-    assert 1 / task.num_options < prior_hits / total < 0.6
+    assert prior_hits == 0
 
 
 def test_missing_teammate_posterior_raises():
