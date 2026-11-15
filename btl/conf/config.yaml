@@ -1,0 +1,33 @@
+seed: 0
+num_tasks: 4
+receivers: [naive_literal, pragmatic_literal, exact_decoder]
+
+task:
+  num_options: 4
+  num_facts: 10
+  num_shared: 3
+  num_agents: 3
+  briefing_sizes: [1, 2]
+  margin: 1.0
+
+dialogue:
+  rounds: 1
+  max_tokens: 50
+
+estimator:
+  samples: 32
+
+pragmatic:
+  samples: 16
+  smoothing: 0.5
+
+engine:
+  model: Qwen/Qwen3-0.6B
+  max_model_len: 4096
+  gpu_memory_utilization: 0.6
+  enforce_eager: true
+  batch_invariant: true
+
+hydra:
+  job:
+    chdir: false
