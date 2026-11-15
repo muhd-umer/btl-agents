@@ -84,7 +84,9 @@ def check_kernels(device_count: int) -> None:
         b = torch.randn(512, 512, device=device, dtype=torch.bfloat16)
         out = (a @ b).float().cpu()
         if not torch.isfinite(out).all():
-            raise RuntimeError(f"bf16 matmul on cuda:{index} produced non-finite values")
+            raise RuntimeError(
+                f"bf16 matmul on cuda:{index} produced non-finite values"
+            )
         log.info("cuda:%d bf16 matmul ok (|out| mean %.3f)", index, out.abs().mean())
 
 
@@ -93,13 +95,24 @@ def check_collectives(device_count: int) -> None:
 
     log.info("nccl %s", ".".join(str(part) for part in torch.cuda.nccl.version()))
     if device_count > 1:
-        log.info("%d devices visible; tensor/data parallel paths available", device_count)
+        log.info(
+            "%d devices visible; tensor/data parallel paths available", device_count
+        )
     else:
         log.info("single device; tensor/data parallel paths untested here")
 
 
 def check_libraries() -> None:
-    names = ("vllm", "transformers", "hydra-core", "omegaconf", "wandb", "polars", "matplotlib", "scipy")
+    names = (
+        "vllm",
+        "transformers",
+        "hydra-core",
+        "omegaconf",
+        "wandb",
+        "polars",
+        "matplotlib",
+        "scipy",
+    )
     for name in names:
         log.info("%s %s", name, importlib.metadata.version(name))
 
@@ -153,7 +166,11 @@ def check_wandb() -> None:
     log.info(
         "wandb %s, credentials %s",
         wandb.__version__,
-        "present" if (has_key or has_netrc) else "absent (use WANDB_MODE=offline or wandb login)",
+        (
+            "present"
+            if (has_key or has_netrc)
+            else "absent (use WANDB_MODE=offline or wandb login)"
+        ),
     )
 
 
@@ -194,7 +211,12 @@ def check_generation(engine) -> None:
 
     if not output.token_ids:
         raise RuntimeError("vllm generated an empty completion")
-    log.info("generated %d tokens (finish_reason=%s): %r", len(output.token_ids), output.finish_reason, output.text.strip()[:70])
+    log.info(
+        "generated %d tokens (finish_reason=%s): %r",
+        len(output.token_ids),
+        output.finish_reason,
+        output.text.strip()[:70],
+    )
 
 
 def check_prompt_logprobs(engine) -> None:
@@ -209,7 +231,14 @@ def check_prompt_logprobs(engine) -> None:
     token_ids = chat_prompt_ids(tokenizer)
     output = engine.generate(
         [TokensPrompt(prompt_token_ids=token_ids)],
-        SamplingParams(temperature=1.0, top_p=1.0, top_k=-1, seed=0, max_tokens=1, prompt_logprobs=0),
+        SamplingParams(
+            temperature=1.0,
+            top_p=1.0,
+            top_k=-1,
+            seed=0,
+            max_tokens=1,
+            prompt_logprobs=0,
+        ),
         use_tqdm=False,
     )[0]
 
@@ -223,9 +252,13 @@ def check_prompt_logprobs(engine) -> None:
         entry = output.prompt_logprobs[position]
         token_id = token_ids[position]
         if entry is None or token_id not in entry:
-            raise RuntimeError(f"missing logprob for prompt token {token_id} at position {position}")
+            raise RuntimeError(
+                f"missing logprob for prompt token {token_id} at position {position}"
+            )
         total += entry[token_id].logprob
-    log.info("prompt_logprobs ok: %d tokens scored, sum %.3f nats", len(token_ids) - 1, total)
+    log.info(
+        "prompt_logprobs ok: %d tokens scored, sum %.3f nats", len(token_ids) - 1, total
+    )
 
 
 def parse_args() -> Args:
@@ -233,8 +266,14 @@ def parse_args() -> Args:
     parser.add_argument("--model", default="Qwen/Qwen3-0.6B")
     parser.add_argument("--max-model-len", type=int, default=2048)
     parser.add_argument("--gpu-memory-utilization", type=float, default=0.6)
-    parser.add_argument("--compile", action="store_true", help="disable enforce_eager to use cuda graphs")
-    parser.add_argument("--skip-llm", action="store_true", help="skip the vllm engine load")
+    parser.add_argument(
+        "--compile",
+        action="store_true",
+        help="disable enforce_eager to use cuda graphs",
+    )
+    parser.add_argument(
+        "--skip-llm", action="store_true", help="skip the vllm engine load"
+    )
     namespace = parser.parse_args()
     return Args(
         model=namespace.model,
