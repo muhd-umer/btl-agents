@@ -10,6 +10,7 @@ uv.lock
 .conda/
 eval/
 logs/
+data/
 
 # C extensions
 *.so

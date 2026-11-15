@@ -1,0 +1,279 @@
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+from pathlib import Path
+
+import numpy as np
+from rich.console import Console
+from rich.logging import RichHandler
+
+from btl.receivers.parse import (
+    NO_RECOMMENDATION,
+    Literal,
+    build_parser,
+    private_facts,
+)
+from btl.records import load_draws, load_tasks
+from btl.types import Task
+
+STANCE_KEYS = {"a": 0, "n": 1, "f": 2}
+
+console = Console()
+log = logging.getLogger("label_parser")
+
+
+def key(task: int, kind: str, index: int) -> str:
+    return f"{task}:{kind}:{index}"
+
+
+def choose(draws, tasks, limit: int, seed: int) -> list:
+    """Spread the sample over tasks so no single instance dominates the labelled set."""
+    rng = np.random.default_rng(seed)
+    per_task = {
+        index: [d for d in draws if d.task == index] for index in range(len(tasks))
+    }
+    picked = []
+    while len(picked) < limit and any(per_task.values()):
+        for index in range(len(tasks)):
+            pool = per_task[index]
+            if pool and len(picked) < limit:
+                picked.append(pool.pop(rng.integers(len(pool))))
+    return picked
+
+
+GUIDANCE = """Count a statement as stated only when the message asserts that exact proposition,
+including which option it is about. Senders often attach the right property to the wrong
+option; that is a different proposition and no hypothesis contains it, so it is not stated.
+Record what the message says, never what it implies."""
+
+
+def show(task: Task, pool: tuple[int, ...], text: str) -> None:
+    console.rule("[bold]message")
+    console.print(text.strip(), style="cyan")
+    console.print("\n[bold]options[/bold]")
+    for i, name in enumerate(task.options):
+        console.print(f"  {i + 1}. {name}")
+    console.print("\n[bold]statements[/bold]")
+    for i, fact in enumerate(pool):
+        console.print(f"  {i + 1}. {task.fact_text(fact)}")
+
+
+def ask(task: Task, pool: tuple[int, ...]) -> Literal:
+    """Collect one hand label. Records only what the message states, never what it implies."""
+    while True:
+        try:
+            raw = console.input(
+                "\nstatements the message [bold]states[/bold] (numbers, blank for none): "
+            )
+            stated = {int(part) for part in raw.split()}
+            if any(not 1 <= n <= len(pool) for n in stated):
+                raise ValueError(f"numbers must be within 1..{len(pool)}")
+
+            raw = console.input(
+                f"recommended option (1..{task.num_options}, 0 for none): "
+            )
+            recommendation = int(raw)
+            if not 0 <= recommendation <= task.num_options:
+                raise ValueError(f"option must be within 0..{task.num_options}")
+
+            raw = console.input(
+                f"stance per option ({task.num_options} chars, a=against n=neutral f=for): "
+            )
+            raw = raw.strip().lower()
+            if len(raw) != task.num_options or any(c not in STANCE_KEYS for c in raw):
+                raise ValueError(
+                    f"need {task.num_options} characters from {sorted(STANCE_KEYS)}"
+                )
+
+            return Literal(
+                facts=tuple(i + 1 in stated for i in range(len(pool))),
+                recommendation=(
+                    recommendation - 1 if recommendation else NO_RECOMMENDATION
+                ),
+                stances=tuple(STANCE_KEYS[c] for c in raw),
+            )
+        except ValueError as error:
+            console.print(f"[red]{error}[/red]")
+
+
+def label(args) -> None:
+    tasks = load_tasks(Path(args.draws) / "tasks.json")
+    draws = load_draws(Path(args.draws) / "draws.parquet")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    records = json.loads(args.out.read_text()) if args.out.exists() else []
+    done = {key(row["task"], row["kind"], row["index"]) for row in records}
+
+    picked = [
+        d
+        for d in choose(draws, tasks, args.limit, args.seed)
+        if key(d.task, d.kind, d.index) not in done
+    ]
+    console.print(GUIDANCE, style="yellow")
+    console.print(
+        f"\n{len(done)} already labelled, {len(picked)} to go. ctrl-c to stop; progress is saved."
+    )
+
+    for position, draw in enumerate(picked, start=1):
+        task = tasks[draw.task]
+        pool = private_facts(task)
+        console.print(f"\n[dim]{position}/{len(picked)}[/dim]")
+        show(task, pool, draw.generation.text)
+        answer = ask(task, pool)
+        records.append(
+            {
+                "task": draw.task,
+                "kind": draw.kind,
+                "index": draw.index,
+                "text": draw.generation.text,
+                "facts": list(answer.facts),
+                "recommendation": answer.recommendation,
+                "stances": list(answer.stances),
+            }
+        )
+        args.out.write_text(json.dumps(records, indent=2))
+    console.print(f"\n[green]{len(records)} labels in {args.out}[/green]")
+
+
+def score(name: str, predicted: np.ndarray, truth: np.ndarray) -> dict:
+    """Precision and recall for a boolean field, or accuracy for a categorical one."""
+    if predicted.dtype == bool:
+        hits = int((predicted & truth).sum())
+        return {
+            "field": name,
+            "precision": hits / max(int(predicted.sum()), 1),
+            "recall": hits / max(int(truth.sum()), 1),
+            "positives": int(truth.sum()),
+        }
+    return {
+        "field": name,
+        "accuracy": float((predicted == truth).mean()),
+        "positives": int(truth.size),
+    }
+
+
+def field_scores(rows: list[tuple[dict, object]]) -> dict[str, float]:
+    """Per-field agreement with the labels, as one comparable number each."""
+    truth_facts = np.array([row["facts"] for row, _ in rows], dtype=bool)
+    pred_facts = np.array([lit.facts for _, lit in rows], dtype=bool)
+    hits = int((pred_facts & truth_facts).sum())
+    precision = hits / max(int(pred_facts.sum()), 1)
+    recall = hits / max(int(truth_facts.sum()), 1)
+    return {
+        "facts": 2 * precision * recall / max(precision + recall, 1e-9),
+        "facts_precision": precision,
+        "facts_recall": recall,
+        "recommendation": float(
+            np.mean([lit.recommendation == row["recommendation"] for row, lit in rows])
+        ),
+        "stance": float(
+            np.mean(
+                np.array([lit.stances for _, lit in rows])
+                == np.array([row["stances"] for row, _ in rows])
+            )
+        ),
+    }
+
+
+def evaluate(args) -> None:
+    """Choose each field's parser on one half of the labels and report it on the other.
+
+    Reporting a per-field winner on the same labels that chose it inflates the number. The
+    halves are split by task so no message leaks between them
+    """
+    from btl.lm.backend import VLLMBackend
+
+    records = json.loads(args.out.read_text())
+    if not records:
+        raise ValueError(f"{args.out} holds no labels; run without --evaluate first")
+    tasks = load_tasks(Path(args.draws) / "tasks.json")
+
+    task_ids = sorted({row["task"] for row in records})
+    half = len(task_ids) // 2
+    if half == 0:
+        raise ValueError(
+            "need at least two tasks of labels to split selection from reporting"
+        )
+    select_on, report_on = set(task_ids[:half]), set(task_ids[half:])
+
+    backend = VLLMBackend(
+        model=args.model, max_model_len=4096, gpu_memory_utilization=0.6
+    )
+    parsed: dict[str, list] = {}
+    for name in args.parsers:
+        parser = build_parser(name, backend)
+        rows = []
+        for index in task_ids:
+            block = [row for row in records if row["task"] == index]
+            rows += list(
+                zip(block, parser.parse(tasks[index], [row["text"] for row in block]))
+            )
+        parsed[name] = rows
+
+    for split, label in ((select_on, "selection"), (report_on, "reporting")):
+        log.info("%s split, tasks %s", label, sorted(split))
+        for name in args.parsers:
+            scores = field_scores([r for r in parsed[name] if r[0]["task"] in split])
+            log.info(
+                "  %-7s facts F1 %.3f (P %.3f R %.3f)  recommendation %.3f  stance %.3f",
+                name,
+                scores["facts"],
+                scores["facts_precision"],
+                scores["facts_recall"],
+                scores["recommendation"],
+                scores["stance"],
+            )
+
+    chosen, held_out = {}, {}
+    for field in ("facts", "recommendation", "stance"):
+        ranked = {
+            name: field_scores([r for r in parsed[name] if r[0]["task"] in select_on])[
+                field
+            ]
+            for name in args.parsers
+            if name != "hybrid"
+        }
+        winner = max(ranked, key=ranked.get)
+        chosen[field] = winner
+        held_out[field] = field_scores(
+            [r for r in parsed[winner] if r[0]["task"] in report_on]
+        )[field]
+
+    log.info(
+        "per-field winners chosen on the selection split, scored on the reporting split:"
+    )
+    for field, winner in chosen.items():
+        log.info("  %-15s %-7s %.3f", field, winner, held_out[field])
+    log.info("conf/config.yaml hybrid: %s", {k: v for k, v in chosen.items()})
+
+
+def main() -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(message)s",
+        handlers=[RichHandler(console=console, show_path=False)],
+    )
+    parser = argparse.ArgumentParser(
+        description="hand-label messages and score the parsers against them"
+    )
+    parser.add_argument(
+        "--draws",
+        required=True,
+        help="output directory written by experiments/sample.py",
+    )
+    parser.add_argument("--out", type=Path, default=Path("data/labels/labels.json"))
+    parser.add_argument("--limit", type=int, default=100)
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--evaluate", action="store_true", help="score the parsers instead of labelling"
+    )
+    parser.add_argument("--parsers", nargs="+", default=["judge", "guided"])
+    parser.add_argument("--model", default="Qwen/Qwen3-4B")
+    args = parser.parse_args()
+
+    evaluate(args) if args.evaluate else label(args)
+
+
+if __name__ == "__main__":
+    main()
