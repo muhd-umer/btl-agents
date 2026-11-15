@@ -9,15 +9,10 @@ import numpy as np
 
 @dataclass(frozen=True)
 class Fact:
-    """One consideration bearing on a single option.
+    """One consideration, with what it does to every option's score."""
 
-    The rendered text is carried alongside the effect so a fact is self-describing and can be
-    round-tripped through a records file without the generator that produced it
-    """
-
-    option: int
     text: str
-    value: float
+    effects: tuple[float, ...]
 
 
 @dataclass(frozen=True, eq=False)
@@ -63,10 +58,7 @@ class Task:
 
     @cached_property
     def effects(self) -> np.ndarray:
-        matrix = np.zeros((len(self.facts), self.num_options))
-        for index, fact in enumerate(self.facts):
-            matrix[index, fact.option] = fact.value
-        return matrix
+        return np.array([fact.effects for fact in self.facts])
 
     @cached_property
     def log_prior(self) -> np.ndarray:

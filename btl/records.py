@@ -33,10 +33,7 @@ def save_tasks(path: Path, tasks: Sequence[Task]) -> None:
     payload = [
         {
             "options": list(task.options),
-            "facts": [
-                {"option": f.option, "text": f.text, "value": f.value}
-                for f in task.facts
-            ],
+            "facts": [{"text": f.text, "effects": list(f.effects)} for f in task.facts],
             "shared": list(task.shared),
             "hypotheses": [list(h) for h in task.hypotheses],
             "briefings": list(task.briefings),
@@ -51,7 +48,10 @@ def load_tasks(path: Path) -> list[Task]:
     return [
         Task(
             options=tuple(entry["options"]),
-            facts=tuple(Fact(**fact) for fact in entry["facts"]),
+            facts=tuple(
+                Fact(text=f["text"], effects=tuple(f["effects"]))
+                for f in entry["facts"]
+            ),
             shared=tuple(entry["shared"]),
             hypotheses=tuple(tuple(h) for h in entry["hypotheses"]),
             briefings=tuple(entry["briefings"]),
