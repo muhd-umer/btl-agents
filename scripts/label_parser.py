@@ -12,7 +12,7 @@ from rich.logging import RichHandler
 from btl.receivers.parse import (
     NO_RECOMMENDATION,
     Literal,
-    build_parser,
+    LiteralParser,
     private_facts,
 )
 from btl.records import load_draws, load_tasks
@@ -177,10 +177,10 @@ def field_scores(rows: list[tuple[dict, object]]) -> dict[str, float]:
 
 
 def evaluate(args) -> None:
-    """Choose each field's parser on one half of the labels and report it on the other.
+    """Score the parser against the labels, per field and per task.
 
-    Reporting a per-field winner on the same labels that chose it inflates the number. The
-    halves are split by task so no message leaks between them
+    The per-field selection that built this parser is settled; what is left is a
+    regression check, so both halves of the labels are reported rather than split
     """
     from btl.lm.backend import VLLMBackend
 
@@ -189,63 +189,36 @@ def evaluate(args) -> None:
         raise ValueError(f"{args.out} holds no labels; run without --evaluate first")
     tasks = load_tasks(Path(args.draws) / "tasks.json")
 
-    task_ids = sorted({row["task"] for row in records})
-    half = len(task_ids) // 2
-    if half == 0:
-        raise ValueError(
-            "need at least two tasks of labels to split selection from reporting"
-        )
-    select_on, report_on = set(task_ids[:half]), set(task_ids[half:])
-
     backend = VLLMBackend(
         model=args.model, max_model_len=4096, gpu_memory_utilization=0.6
     )
-    parsed: dict[str, list] = {}
-    for name in args.parsers:
-        parser = build_parser(name, backend)
-        rows = []
-        for index in task_ids:
-            block = [row for row in records if row["task"] == index]
-            rows += list(
-                zip(block, parser.parse(tasks[index], [row["text"] for row in block]))
-            )
-        parsed[name] = rows
+    parser = LiteralParser(backend)
 
-    for split, label in ((select_on, "selection"), (report_on, "reporting")):
-        log.info("%s split, tasks %s", label, sorted(split))
-        for name in args.parsers:
-            scores = field_scores([r for r in parsed[name] if r[0]["task"] in split])
-            log.info(
-                "  %-7s facts F1 %.3f (P %.3f R %.3f)  recommendation %.3f  stance %.3f",
-                name,
-                scores["facts"],
-                scores["facts_precision"],
-                scores["facts_recall"],
-                scores["recommendation"],
-                scores["stance"],
-            )
+    rows = []
+    for index in sorted({row["task"] for row in records}):
+        block = [row for row in records if row["task"] == index]
+        parsed = parser.parse(tasks[index], [row["text"] for row in block])
+        scores = field_scores(list(zip(block, parsed)))
+        log.info(
+            "  task %-3d facts F1 %.3f (P %.3f R %.3f)  recommendation %.3f  stance %.3f",
+            index,
+            scores["facts"],
+            scores["facts_precision"],
+            scores["facts_recall"],
+            scores["recommendation"],
+            scores["stance"],
+        )
+        rows += list(zip(block, parsed))
 
-    chosen, held_out = {}, {}
-    for field in ("facts", "recommendation", "stance"):
-        ranked = {
-            name: field_scores([r for r in parsed[name] if r[0]["task"] in select_on])[
-                field
-            ]
-            for name in args.parsers
-            if name != "hybrid"
-        }
-        winner = max(ranked, key=ranked.get)
-        chosen[field] = winner
-        held_out[field] = field_scores(
-            [r for r in parsed[winner] if r[0]["task"] in report_on]
-        )[field]
-
+    overall = field_scores(rows)
     log.info(
-        "per-field winners chosen on the selection split, scored on the reporting split:"
+        "  all     facts F1 %.3f (P %.3f R %.3f)  recommendation %.3f  stance %.3f",
+        overall["facts"],
+        overall["facts_precision"],
+        overall["facts_recall"],
+        overall["recommendation"],
+        overall["stance"],
     )
-    for field, winner in chosen.items():
-        log.info("  %-15s %-7s %.3f", field, winner, held_out[field])
-    log.info("conf/config.yaml hybrid: %s", {k: v for k, v in chosen.items()})
 
 
 def main() -> None:
@@ -255,7 +228,7 @@ def main() -> None:
         handlers=[RichHandler(console=console, show_path=False)],
     )
     parser = argparse.ArgumentParser(
-        description="hand-label messages and score the parsers against them"
+        description="hand-label messages and score the parser against them"
     )
     parser.add_argument(
         "--draws",
@@ -266,9 +239,8 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=100)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
-        "--evaluate", action="store_true", help="score the parsers instead of labelling"
+        "--evaluate", action="store_true", help="score the parser instead of labelling"
     )
-    parser.add_argument("--parsers", nargs="+", default=["judge", "guided"])
     parser.add_argument("--model", default="Qwen/Qwen3-4B")
     args = parser.parse_args()
 

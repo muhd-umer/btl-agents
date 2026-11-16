@@ -32,16 +32,10 @@ STANCE_QUESTION = (
 VERDICTS = ("Yes", "No")
 
 
-class JudgeParser:
-    """L(m) by scoring each candidate answer to a question about the message.
+class LiteralParser:
+    """L(m) by scoring each candidate answer to a question about the message."""
 
-    Nothing is generated, so the parse is a deterministic function of the message and needs no
-    constrained decoding. The question asks whether the message *states* a fact, not whether it
-    implies one: an implication is the pragmatic channel, and crediting it to the literal one
-    would erase the distinction being measured
-    """
-
-    name = "judge"
+    name = "literal"
 
     def __init__(self, backend: LMBackend) -> None:
         self.backend = backend
@@ -54,41 +48,6 @@ class JudgeParser:
             enable_thinking=False,
             return_dict=False,
         )
-
-    def parse_facts(
-        self, task: Task, messages: Sequence[str]
-    ) -> list[tuple[bool, ...]]:
-        """Just the fact-mention field, for callers that take the other fields elsewhere.
-
-        Args:
-            task: the instance
-            messages: message texts to parse
-
-        Returns:
-            One tuple of flags per message, over the private fact pool
-        """
-        tokenizer = self.backend.tokenizer()
-        pool = private_facts(task)
-        verdicts = [tokenizer.encode(v, add_special_tokens=False) for v in VERDICTS]
-
-        prefixes, spans = [], []
-        for message in messages:
-            for fact in pool:
-                prefix = self._prefix(
-                    FACT_QUESTION.format(
-                        message=message.strip(),
-                        statement=task.fact_text(fact),
-                        **vars(task.scene.vocabulary),
-                    )
-                )
-                for ids in verdicts:
-                    prefixes.append(prefix)
-                    spans.append(ids)
-
-        scores = np.asarray(self.backend.score(prefixes, spans)).reshape(
-            len(messages), len(pool), len(VERDICTS)
-        )
-        return [tuple(row[:, 0] > row[:, 1]) for row in scores]
 
     def parse(self, task: Task, messages: Sequence[str]) -> list[Literal]:
         tokenizer = self.backend.tokenizer()

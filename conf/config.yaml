@@ -5,7 +5,6 @@ defaults:
 seed: 0
 num_tasks: 4
 
-# directory written by experiments/sample.py; required by every scoring experiment
 draws_dir: null
 
 task:
@@ -15,13 +14,6 @@ task:
   num_agents: 3
   briefing_sizes: [2, 3]
   margin: 1.0
-
-# which L(m) implementation to use
-parser: hybrid
-hybrid:
-  facts: judge
-  recommendation: guided
-  stance: judge
 
 controls:
   # in nats

@@ -16,7 +16,7 @@ from btl.lm.backend import VLLMBackend
 from btl.metrics.cost import bits_per_token
 from btl.metrics.information import gains, recovered_information
 from btl.receivers.exact import ExactDecoder
-from btl.receivers.parse import build_parser
+from btl.receivers.parse import LiteralParser
 from btl.receivers.naive import NaiveLiteral
 from btl.receivers.pragmatic import PragmaticLiteral
 from btl.records import load_draws, load_tasks, save_frame, save_metadata
@@ -25,12 +25,7 @@ log = logging.getLogger("btl.measure")
 
 
 def build_receivers(cfg: DictConfig, backend: VLLMBackend) -> dict:
-    options = cfg.get(cfg.parser)
-    parser = build_parser(
-        cfg.parser,
-        backend,
-        **(OmegaConf.to_container(options, resolve=True) if options else {}),
-    )
+    parser = LiteralParser(backend)
     available = {
         "naive_literal": lambda: NaiveLiteral(parser),
         "exact_decoder": lambda: ExactDecoder(backend),
@@ -210,7 +205,7 @@ def main(cfg: DictConfig) -> None:
         {
             "draws_dir": str(source),
             "model": cfg.engine.model,
-            "parser": cfg.parser,
+            "parser": LiteralParser.name,
             "enforce_eager": cfg.engine.enforce_eager,
             "batch_invariant": cfg.engine.batch_invariant,
             "noise_floor_nats": noise_floor,

@@ -60,24 +60,6 @@ def stated_facts(literals: Sequence[Literal]) -> np.ndarray:
     return np.array([literal.facts for literal in literals], dtype=bool)
 
 
-def literal_codes(literals: Sequence[Literal]) -> np.ndarray:
-    """Every literal field as one integer-coded row, for fitting q(l | h).
-
-    Args:
-        literals: parsed messages
-
-    Returns:
-        An integer (len(literals), |P| + 1 + K) array: fact flags, recommendation, stances
-    """
-    return np.array(
-        [
-            [*map(int, literal.facts), literal.recommendation, *literal.stances]
-            for literal in literals
-        ],
-        dtype=int,
-    )
-
-
 def validate(literal: Literal, task: Task) -> Literal:
     """Reject a parse that cannot describe this task.
 
