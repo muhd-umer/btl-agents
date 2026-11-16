@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from btl.receivers.base import hypothesis_incidence
+from btl.receivers.base import fact_matrix
 from btl.receivers.parse import Parser, stated_facts
 from btl.types import Generation, Task
 
@@ -23,6 +23,6 @@ class NaiveLiteral:
         stated = stated_facts(
             self.parser.parse(task, [message.text for message in messages])
         )
-        holds = hypothesis_incidence(task)
-        consistent = ~np.any(stated[:, None, :] & ~holds[None, :, :], axis=2)
+        contains = fact_matrix(task)
+        consistent = ~np.any(stated[:, None, :] & ~contains[None, :, :], axis=2)
         return np.where(consistent, 0.0, -np.inf)

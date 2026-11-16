@@ -25,19 +25,19 @@ class Receiver(Protocol):
     ) -> np.ndarray: ...
 
 
-def hypothesis_incidence(task: Task) -> np.ndarray:
-    """Boolean (|H|, |P|) matrix of which private facts each hypothesis contains.
+def fact_matrix(task: Task) -> np.ndarray:
+    """The indicator 1[f in h] over private facts, as a boolean (|H|, |P|) matrix.
 
     Args:
         task: the instance
 
     Returns:
-        Row h is True at every private-pool position held by hypothesis h
+        Entry (h, f) is True iff hypothesis h contains private fact f
     """
     pool = private_facts(task)
     position = {fact: index for index, fact in enumerate(pool)}
-    holds = np.zeros((len(task.hypotheses), len(pool)), dtype=bool)
+    briefed = np.zeros((len(task.hypotheses), len(pool)), dtype=bool)
     for row, hypothesis in enumerate(task.hypotheses):
         for fact in hypothesis:
-            holds[row, position[fact]] = True
-    return holds
+            briefed[row, position[fact]] = True
+    return briefed

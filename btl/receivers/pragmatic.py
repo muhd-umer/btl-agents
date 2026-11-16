@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 from btl.env.prompts import sender_prefix_ids
 from btl.lm.backend import LMBackend
+from btl.receivers.base import fact_matrix
 from btl.receivers.parse import NO_RECOMMENDATION, STANCES, Literal, Parser
 from btl.seeding import derive_seed
 from btl.types import Generation, Task
@@ -14,8 +15,6 @@ from btl.types import Generation, Task
 @dataclass(frozen=True)
 class LiteralModel:
     """Estimated q(l | h), one table per literal field.
-
-    One row per hypothesis, every cell counted from that hypothesis' own draws
 
     Attributes:
         mention: (|H|, |P|) probability that each private fact is stated
@@ -38,6 +37,10 @@ def fit(
 ) -> LiteralModel:
     """Tabulate q(l | h, w), counting each field separately for every hypothesis.
 
+    The mention table holds p_in = p(state f | f in h) per cell, and a single pooled
+    p_out = p(state f | f not in h) wherever the hypothesis does not contain the fact, since a
+    sender states a fact it was never given only by hallucinating or by the parser misreading
+
     Args:
         stated: (|H| * samples, |P|) which facts each draw stated, hypothesis-major
         recommendation: (|H| * samples,) recommended option, K meaning none
@@ -50,9 +53,13 @@ def fit(
         The counted tables
     """
     hypotheses, options, alpha = len(task.hypotheses), task.num_options, smoothing
-    mention = (stated.reshape(hypotheses, samples, -1).sum(1) + alpha) / (
-        samples + 2 * alpha
+    contains = fact_matrix(task)
+    fact_counts = stated.reshape(hypotheses, samples, -1).sum(1)
+    p_in = (fact_counts + alpha) / (samples + 2 * alpha)
+    p_out = (fact_counts[~contains].sum() + alpha) / (
+        fact_counts[~contains].size * samples + 2 * alpha
     )
+    mention = np.where(contains, p_in, p_out)
 
     rows = recommendation.reshape(hypotheses, samples)
     counts = np.stack(

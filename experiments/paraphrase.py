@@ -56,7 +56,7 @@ def main(cfg: DictConfig) -> None:
         seed=cfg.seed,
     )
     decoder = ExactDecoder(backend)
-    parser = LiteralParser(backend)
+    parser = LiteralParser(backend, threshold=cfg.parser.threshold)
 
     rows, summary = [], []
     for index, task in enumerate(tasks):
