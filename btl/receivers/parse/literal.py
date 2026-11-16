@@ -37,8 +37,9 @@ class LiteralParser:
 
     name = "literal"
 
-    def __init__(self, backend: LMBackend) -> None:
+    def __init__(self, backend: LMBackend, threshold: float = 0.0) -> None:
         self.backend = backend
+        self.threshold = threshold
 
     def _prefix(self, prompt: str) -> list[int]:
         return self.backend.tokenizer().apply_chat_template(
@@ -48,6 +49,54 @@ class LiteralParser:
             enable_thinking=False,
             return_dict=False,
         )
+
+    def _fact_questions(
+        self, task: Task, messages: Sequence[str]
+    ) -> tuple[list[list[int]], list[list[int]]]:
+        """Prefixes and candidate answer spans for the one question asked per fact.
+
+        Args:
+            task: the instance
+            messages: message texts to parse
+
+        Returns:
+            Prefixes and spans, message-major then fact-major then VERDICTS order
+        """
+        tokenizer = self.backend.tokenizer()
+        verdicts = [tokenizer.encode(v, add_special_tokens=False) for v in VERDICTS]
+        prefixes, spans = [], []
+        for message in messages:
+            for fact in private_facts(task):
+                prefix = self._prefix(
+                    FACT_QUESTION.format(
+                        message=message.strip(),
+                        statement=task.fact_text(fact),
+                        **vars(task.scene.vocabulary),
+                    )
+                )
+                for ids in verdicts:
+                    prefixes.append(prefix)
+                    spans.append(ids)
+        return prefixes, spans
+
+    def fact_margins(self, task: Task, messages: Sequence[str]) -> np.ndarray:
+        """Evidence that each private fact was stated, as log p(Yes) - log p(No).
+
+        Thresholding this at zero is the same as answering the question; a lower threshold
+        trades the precision of that answer for recall
+
+        Args:
+            task: the instance
+            messages: message texts to parse
+
+        Returns:
+            A (len(messages), |P|) array of log odds in nats
+        """
+        prefixes, spans = self._fact_questions(task, messages)
+        scores = np.asarray(self.backend.score(prefixes, spans)).reshape(
+            len(messages), len(private_facts(task)), len(VERDICTS)
+        )
+        return scores[:, :, 0] - scores[:, :, 1]
 
     def parse(self, task: Task, messages: Sequence[str]) -> list[Literal]:
         tokenizer = self.backend.tokenizer()
@@ -111,7 +160,7 @@ class LiteralParser:
             parsed.append(
                 validate(
                     Literal(
-                        facts=tuple(facts[:, 0] > facts[:, 1]),
+                        facts=tuple(facts[:, 0] - facts[:, 1] > self.threshold),
                         recommendation=(
                             NO_RECOMMENDATION if choice == task.num_options else choice
                         ),

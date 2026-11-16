@@ -15,6 +15,10 @@ task:
   briefing_sizes: [2, 3]
   margin: 1.0
 
+# log odds a stated fact must clear; calibrated against data/labels on held-out tasks
+parser:
+  threshold: -13.0
+
 controls:
   # in nats
   replay_tolerance: 0.01

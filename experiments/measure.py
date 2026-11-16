@@ -25,7 +25,7 @@ log = logging.getLogger("btl.measure")
 
 
 def build_receivers(cfg: DictConfig, backend: VLLMBackend) -> dict:
-    parser = LiteralParser(backend)
+    parser = LiteralParser(backend, threshold=cfg.parser.threshold)
     available = {
         "naive_literal": lambda: NaiveLiteral(parser),
         "exact_decoder": lambda: ExactDecoder(backend),

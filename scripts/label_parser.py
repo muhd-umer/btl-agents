@@ -176,11 +176,34 @@ def field_scores(rows: list[tuple[dict, object]]) -> dict[str, float]:
     }
 
 
-def evaluate(args) -> None:
-    """Score the parser against the labels, per field and per task.
+THRESHOLDS = tuple(float(t) for t in np.arange(-30.0, 4.01, 0.25))
 
-    The per-field selection that built this parser is settled; what is left is a
-    regression check, so both halves of the labels are reported rather than split
+
+def fact_scores(truth: np.ndarray, predicted: np.ndarray) -> dict[str, float]:
+    """Precision, recall and F1 for the fact field.
+
+    Args:
+        truth: boolean (M, |P|) labels
+        predicted: boolean (M, |P|) parses
+
+    Returns:
+        Precision, recall and their harmonic mean
+    """
+    hits = int((predicted & truth).sum())
+    precision = hits / max(int(predicted.sum()), 1)
+    recall = hits / max(int(truth.sum()), 1)
+    return {
+        "precision": precision,
+        "recall": recall,
+        "f1": 2 * precision * recall / max(precision + recall, 1e-9),
+    }
+
+
+def evaluate(args) -> None:
+    """Score the parser against the labels and choose the fact threshold on held-out tasks.
+
+    The threshold trades the precision of the stated-or-not answer for its recall, so it is
+    picked on one half of the tasks and reported on the other
     """
     from btl.lm.backend import VLLMBackend
 
@@ -189,35 +212,77 @@ def evaluate(args) -> None:
         raise ValueError(f"{args.out} holds no labels; run without --evaluate first")
     tasks = load_tasks(Path(args.draws) / "tasks.json")
 
+    task_ids = sorted({row["task"] for row in records})
+    half = len(task_ids) // 2
+    if half == 0:
+        raise ValueError("need at least two tasks of labels to split selection from reporting")
+    select_on, report_on = set(task_ids[:half]), set(task_ids[half:])
+
     backend = VLLMBackend(
         model=args.model, max_model_len=4096, gpu_memory_utilization=0.6
     )
     parser = LiteralParser(backend)
 
-    rows = []
-    for index in sorted({row["task"] for row in records}):
+    rows, margins, labels, owners = [], [], [], []
+    for index in task_ids:
         block = [row for row in records if row["task"] == index]
-        parsed = parser.parse(tasks[index], [row["text"] for row in block])
-        scores = field_scores(list(zip(block, parsed)))
-        log.info(
-            "  task %-3d facts F1 %.3f (P %.3f R %.3f)  recommendation %.3f  stance %.3f",
-            index,
-            scores["facts"],
-            scores["facts_precision"],
-            scores["facts_recall"],
-            scores["recommendation"],
-            scores["stance"],
-        )
-        rows += list(zip(block, parsed))
+        texts = [row["text"] for row in block]
+        rows += list(zip(block, parser.parse(tasks[index], texts)))
+        margins.append(parser.fact_margins(tasks[index], texts))
+        labels.append(np.array([row["facts"] for row in block], dtype=bool))
+        owners += [index] * len(block)
+
+    margin = np.concatenate(margins)
+    label = np.concatenate(labels)
+    owner = np.array(owners)
 
     overall = field_scores(rows)
     log.info(
-        "  all     facts F1 %.3f (P %.3f R %.3f)  recommendation %.3f  stance %.3f",
+        "at the current threshold 0.0: facts F1 %.3f (P %.3f R %.3f)  recommendation %.3f  stance %.3f",
         overall["facts"],
         overall["facts_precision"],
         overall["facts_recall"],
         overall["recommendation"],
         overall["stance"],
+    )
+
+    chosen, best = 0.0, -1.0
+    log.info("threshold sweep, selection tasks %s:", sorted(select_on))
+    picked = np.isin(owner, list(select_on))
+    for threshold in THRESHOLDS:
+        scored = fact_scores(label[picked], margin[picked] > threshold)
+        if scored["f1"] > best:
+            chosen, best = threshold, scored["f1"]
+        if abs(threshold % 1.0) < 1e-9:
+            log.info(
+                "  %+5.1f  P %.3f  R %.3f  F1 %.3f",
+                threshold,
+                scored["precision"],
+                scored["recall"],
+                scored["f1"],
+            )
+
+    held = np.isin(owner, list(report_on))
+    at_zero = fact_scores(label[held], margin[held] > 0.0)
+    at_chosen = fact_scores(label[held], margin[held] > chosen)
+    log.info(
+        "chosen threshold %+.2f (selection F1 %.3f); on reporting tasks %s:",
+        chosen,
+        best,
+        sorted(report_on),
+    )
+    log.info(
+        "   0.00  P %.3f  R %.3f  F1 %.3f",
+        at_zero["precision"],
+        at_zero["recall"],
+        at_zero["f1"],
+    )
+    log.info(
+        "  %+5.2f  P %.3f  R %.3f  F1 %.3f",
+        chosen,
+        at_chosen["precision"],
+        at_chosen["recall"],
+        at_chosen["f1"],
     )
 
 
