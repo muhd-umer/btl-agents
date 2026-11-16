@@ -4,17 +4,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
-
 from btl.env.prompts import sender_prefix_ids
 from btl.lm.backend import LMBackend
-from btl.receivers.parse import (
-    NO_RECOMMENDATION,
-    STANCES,
-    Literal,
-    Parser,
-    private_facts,
-    stated_facts,
-)
+from btl.receivers.parse import NO_RECOMMENDATION, STANCES, Literal, Parser
 from btl.seeding import derive_seed
 from btl.types import Generation, Task
 
@@ -22,6 +14,8 @@ from btl.types import Generation, Task
 @dataclass(frozen=True)
 class LiteralModel:
     """Estimated q(l | h), one table per literal field.
+
+    One row per hypothesis, every cell counted from that hypothesis' own draws
 
     Attributes:
         mention: (|H|, |P|) probability that each private fact is stated
@@ -34,10 +28,51 @@ class LiteralModel:
     stance: np.ndarray
 
 
+def fit(
+    stated: np.ndarray,
+    recommendation: np.ndarray,
+    stance: np.ndarray,
+    task: Task,
+    samples: int,
+    smoothing: float,
+) -> LiteralModel:
+    """Tabulate q(l | h, w), counting each field separately for every hypothesis.
+
+    Args:
+        stated: (|H| * samples, |P|) which facts each draw stated, hypothesis-major
+        recommendation: (|H| * samples,) recommended option, K meaning none
+        stance: (|H| * samples, K) stance taken on each option
+        task: the instance
+        samples: draws per hypothesis
+        smoothing: additive prior on each count
+
+    Returns:
+        The counted tables
+    """
+    hypotheses, options, alpha = len(task.hypotheses), task.num_options, smoothing
+    mention = (stated.reshape(hypotheses, samples, -1).sum(1) + alpha) / (
+        samples + 2 * alpha
+    )
+
+    rows = recommendation.reshape(hypotheses, samples)
+    counts = np.stack(
+        [(rows == code).sum(1) for code in range(options + 1)], axis=1
+    ).astype(float)
+    rec_table = (counts + alpha) / (samples + (options + 1) * alpha)
+
+    block = stance.reshape(hypotheses, samples, options)
+    stance_counts = np.stack(
+        [(block == code).sum(1) for code in range(len(STANCES))], axis=2
+    ).astype(float)
+    stance_table = (stance_counts + alpha) / (samples + len(STANCES) * alpha)
+
+    return LiteralModel(mention=mention, recommendation=rec_table, stance=stance_table)
+
+
 def encode(
     literals: Sequence[Literal], task: Task
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Split parsed messages into the three field arrays the model is factored over.
+    """Split parsed messages into the three field arrays the model is fitted on.
 
     Args:
         literals: parsed messages
@@ -46,7 +81,7 @@ def encode(
     Returns:
         Fact flags (M, |P|), recommendation codes (M,) with K meaning none, stances (M, K)
     """
-    facts = stated_facts(literals)
+    facts = np.array([lit.facts for lit in literals], dtype=bool)
     recommendation = np.array(
         [
             (
@@ -62,12 +97,7 @@ def encode(
 
 
 class PragmaticLiteral:
-    """O = p(l | h, w) for the literal content l = L(m), estimated by sampling the sender.
-
-    l ranges over a space far larger than any sample budget can fill, so the fields are
-    modelled as conditionally independent given h. That reads omissions, which the naive
-    receiver cannot, but not correlations between which things get said together
-    """
+    """O = p(l | h, w) for the literal content l = L(m), estimated by sampling the sender."""
 
     name = "pragmatic_literal"
 
@@ -89,7 +119,7 @@ class PragmaticLiteral:
         self._cache: dict[tuple[str, tuple[str, ...]], LiteralModel] = {}
 
     def model(self, task: Task, transcript: Sequence[str]) -> LiteralModel:
-        """Fit q(l | h, w) by drawing messages from every hypothesis and parsing them.
+        """Fit q(l | h, w) by drawing `samples` messages from every hypothesis.
 
         Args:
             task: the instance
@@ -118,30 +148,12 @@ class PragmaticLiteral:
                 )
 
         drafts = self.backend.generate(prompts, max_tokens=self.max_tokens, seeds=seeds)
-        facts, recommendation, stance = encode(
+        stated, recommendation, stance = encode(
             self.parser.parse(task, [draft.text for draft in drafts]), task
         )
 
-        alpha, options = self.smoothing, task.num_options
-        mention = (facts.reshape(hypotheses, self.samples, -1).sum(1) + alpha) / (
-            self.samples + 2 * alpha
-        )
+        fitted = fit(stated, recommendation, stance, task, self.samples, self.smoothing)
 
-        recommendation = recommendation.reshape(hypotheses, self.samples)
-        counts = np.stack(
-            [(recommendation == code).sum(1) for code in range(options + 1)], axis=1
-        ).astype(float)
-        recommendation_table = (counts + alpha) / (self.samples + (options + 1) * alpha)
-
-        stance = stance.reshape(hypotheses, self.samples, options)
-        stance_counts = np.stack(
-            [(stance == code).sum(1) for code in range(len(STANCES))], axis=2
-        ).astype(float)
-        stance_table = (stance_counts + alpha) / (self.samples + len(STANCES) * alpha)
-
-        fitted = LiteralModel(
-            mention=mention, recommendation=recommendation_table, stance=stance_table
-        )
         self._cache[key] = fitted
         return fitted
 
@@ -149,19 +161,15 @@ class PragmaticLiteral:
         self, task: Task, messages: Sequence[Generation], transcript: Sequence[str]
     ) -> np.ndarray:
         fitted = self.model(task, transcript)
-        facts, recommendation, stance = encode(
+        stated, recommendation, stance = encode(
             self.parser.parse(task, [message.text for message in messages]), task
         )
 
         present, absent = np.log(fitted.mention), np.log1p(-fitted.mention)
         total = np.where(
-            facts[:, None, :], present[None, :, :], absent[None, :, :]
+            stated[:, None, :], present[None, :, :], absent[None, :, :]
         ).sum(axis=2)
         total = total + np.log(fitted.recommendation.T[recommendation])
         for option in range(task.num_options):
             total = total + np.log(fitted.stance[:, option, :].T[stance[:, option]])
         return total
-
-
-def pragmatic_fields(task: Task) -> int:
-    return len(private_facts(task)) + 1 + task.num_options
