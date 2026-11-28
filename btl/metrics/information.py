@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.optimize import minimize_scalar
 from scipy.special import logsumexp
 
 NATS_PER_BIT = float(np.log(2.0))
@@ -12,6 +14,40 @@ NATS_PER_BIT = float(np.log(2.0))
 class Information:
     bits: float
     ruled_out: float
+
+
+def priors_match(priors: Sequence[np.ndarray]) -> bool:
+    """Whether a non-empty sequence of priors shares the same shape and values."""
+    if not priors:
+        return False
+    first = np.asarray(priors[0])
+    return all(
+        np.asarray(p).shape == first.shape and np.allclose(p, first)
+        for p in priors[1:]
+    )
+
+
+def _log_posterior(log_scores: np.ndarray, log_prior: np.ndarray) -> np.ndarray:
+    """Row-normalized log posterior, handling all--inf degenerate rows without NaN warnings."""
+    if log_scores.ndim != 2 or log_scores.shape[0] == 0:
+        raise ValueError("log_scores must be a non-empty 2D array")
+    if log_prior.ndim != 1 or log_scores.shape[1] != log_prior.shape[0]:
+        raise ValueError(
+            f"log_scores has {log_scores.shape[1]} hypotheses, prior has {log_prior.shape[0]}"
+        )
+    if log_scores.shape[1] == 0:
+        raise ValueError("log_scores must contain at least one hypothesis")
+
+    log_joint = log_prior[None, :] + log_scores
+    log_z = logsumexp(log_joint, axis=1, keepdims=True)
+    log_post = np.full_like(log_joint, -np.inf, dtype=float)
+    normal = np.isfinite(log_z[:, 0])
+    if normal.any():
+        log_post[normal] = log_joint[normal] - log_z[normal]
+    corrupted = ~normal & (log_z[:, 0] != -np.inf)
+    if corrupted.any():
+        log_post[corrupted] = np.nan
+    return log_post
 
 
 def recovered_information(
@@ -45,6 +81,10 @@ def recovered_information(
         raise ValueError(
             f"log_scores {log_scores.shape} does not align with {true_index.shape[0]} samples"
         )
+    if log_scores.shape[0] == 0:
+        raise ValueError("log_scores must contain at least one sample")
+    if log_scores.shape[1] == 0:
+        raise ValueError("log_scores must contain at least one hypothesis")
     if log_scores.shape[1] != log_prior.shape[0]:
         raise ValueError(
             f"log_scores has {log_scores.shape[1]} hypotheses, prior has {log_prior.shape[0]}"
@@ -90,10 +130,9 @@ def posterior_probabilities(log_scores: np.ndarray, log_prior: np.ndarray) -> np
         log_prior: (|H|,) log p(h)
 
     Returns:
-        An (S, |H|) array of probabilities
+        An (S, |H|) array of probabilities (zeros on degenerate all--inf rows)
     """
-    log_joint = log_prior[None, :] + log_scores
-    return np.exp(log_joint - logsumexp(log_joint, axis=1, keepdims=True))
+    return np.exp(_log_posterior(log_scores, log_prior))
 
 
 def posterior_entropy(log_scores: np.ndarray, log_prior: np.ndarray) -> np.ndarray:
@@ -128,10 +167,16 @@ def entropy_vs_log_loss(
     Returns:
         Mean entropy and log loss, both in bits
     """
-    posterior = posterior_probabilities(log_scores, log_prior)
-    truth = posterior[np.arange(len(true_index)), true_index]
-    entropy = posterior_entropy(log_scores, log_prior)
-    return float(np.mean(entropy)), float(np.mean(-np.log2(truth)))
+    if log_scores.ndim != 2 or log_scores.shape[0] != true_index.shape[0]:
+        raise ValueError(
+            f"log_scores {log_scores.shape} does not align with {true_index.shape[0]} samples"
+        )
+    log_posterior = _log_posterior(log_scores, log_prior)
+    log_truth = log_posterior[np.arange(len(true_index)), true_index]
+    posterior = np.exp(log_posterior)
+    safe = np.where(posterior > 0, posterior, 1.0)
+    entropy = -np.sum(posterior * np.log2(safe), axis=1)
+    return float(np.mean(entropy)), float(np.mean(-log_truth) / NATS_PER_BIT)
 
 
 def reliability_diagram(probabilities: np.ndarray, outcomes: np.ndarray, bins: int = 10) -> dict:
@@ -151,6 +196,10 @@ def reliability_diagram(probabilities: np.ndarray, outcomes: np.ndarray, bins: i
     """
     if probabilities.shape != outcomes.shape:
         raise ValueError(f"{probabilities.shape} probabilities but {outcomes.shape} outcomes")
+    if probabilities.size == 0:
+        raise ValueError("probabilities must be non-empty")
+    if bins < 1:
+        raise ValueError(f"bins must be positive, got {bins}")
 
     edges = np.linspace(0.0, 1.0, bins + 1)
     index = np.clip(np.digitize(probabilities, edges[1:-1]), 0, bins - 1)
@@ -182,10 +231,14 @@ def null_information(log_scores: np.ndarray, log_prior: np.ndarray) -> float:
     Returns:
         The exact expectation in bits, with no sampling noise
     """
-    posterior = posterior_probabilities(log_scores, log_prior)
+    log_posterior = _log_posterior(log_scores, log_prior)
     prior = np.exp(log_prior)[None, :]
-    ratio = np.where(posterior > 0, np.log2(np.where(posterior > 0, posterior, 1.0) / prior), -np.inf)
-    return float(np.mean(np.sum(prior * ratio, axis=1)))
+    positive = prior > 0
+    safe_diff = np.where(positive, log_posterior, 0.0) - np.where(
+        positive, log_prior[None, :], 0.0
+    )
+    terms = np.where(positive, prior * safe_diff / NATS_PER_BIT, 0.0)
+    return float(np.mean(np.sum(terms, axis=1)))
 
 
 def permutation_information(
@@ -204,3 +257,151 @@ def permutation_information(
         null_information up to sampling noise
     """
     return recovered_information(log_scores, rng.permutation(true_index), log_prior)
+
+
+def ranking_metrics(log_scores: np.ndarray, true_index: np.ndarray) -> dict[str, float]:
+    """Temperature-invariant ranking metrics with exact random tie-breaking.
+
+    Args:
+        log_scores: (S, |H|) log likelihoods in nats
+        true_index: (S,) index of the true hypothesis for each sample
+
+    Returns:
+        Expected top-1 accuracy, top-5 accuracy, median rank and mean rank (0 is best)
+    """
+    if log_scores.ndim != 2 or log_scores.shape[0] != true_index.shape[0]:
+        raise ValueError(
+            f"log_scores {log_scores.shape} does not align with {true_index.shape[0]} samples"
+        )
+    if log_scores.shape[0] == 0:
+        raise ValueError("log_scores must contain at least one sample")
+    if log_scores.shape[1] == 0:
+        raise ValueError("log_scores must contain at least one hypothesis")
+    rows = np.arange(len(true_index))
+    target = log_scores[rows, true_index]
+    strictly_better = (log_scores > target[:, None]).sum(axis=1)
+    tied = (log_scores == target[:, None]).sum(axis=1)
+
+    top1 = np.where(strictly_better == 0, 1.0 / tied, 0.0)
+    top5 = np.clip((5.0 - strictly_better) / tied, 0.0, 1.0)
+    ranks = strictly_better + 0.5 * (tied - 1.0)
+    return {
+        "top1": float(np.mean(top1)),
+        "top5": float(np.mean(top5)),
+        "median_rank": float(np.median(ranks)),
+        "mean_rank": float(np.mean(ranks)),
+    }
+
+
+def is_temperature_scalable(log_scores: np.ndarray) -> bool:
+    """Whether scaling log_scores by a positive scalar beta can be cross-validated."""
+    if log_scores.ndim != 2 or log_scores.shape[0] < 2 or log_scores.shape[1] < 2:
+        return False
+    if not np.all(np.isfinite(log_scores)):
+        return False
+    return bool(np.ptp(log_scores, axis=1).max() > 0.0)
+
+
+def fit_inverse_temperature(
+    log_scores: np.ndarray, true_index: np.ndarray, log_prior: np.ndarray
+) -> float:
+    """Fit scalar inverse temperature beta > 0 maximizing recovered information.
+
+    Off-policy decoders (paraphrases or mismatched models) often produce sharp, miscalibrated
+    log-likelihoods whose KL penalty drives raw G(q) negative. Scaling by a single held-out
+    beta separates genuine information from overconfidence.
+
+    Args:
+        log_scores: (S, |H|) finite log likelihoods in nats
+        true_index: (S,) index of the true hypothesis for each sample
+        log_prior: (|H|,) log p(h)
+
+    Returns:
+        Fitted inverse temperature beta in [exp(-9.2), exp(2.3)]
+    """
+    if log_scores.ndim != 2 or log_scores.shape[0] != true_index.shape[0]:
+        raise ValueError(
+            f"log_scores {log_scores.shape} does not align with {true_index.shape[0]} samples"
+        )
+    if log_scores.shape[0] == 0:
+        raise ValueError("log_scores must contain at least one sample")
+    if log_scores.shape[1] != log_prior.shape[0]:
+        raise ValueError(
+            f"log_scores has {log_scores.shape[1]} hypotheses, prior has {log_prior.shape[0]}"
+        )
+    rows = np.arange(len(true_index))
+
+    def nll(log_beta: float) -> float:
+        beta = float(np.exp(log_beta))
+        scaled = log_prior[None, :] + beta * log_scores
+        log_z = logsumexp(scaled, axis=1)
+        return float(-np.mean(scaled[rows, true_index] - log_z))
+
+    result = minimize_scalar(nll, bounds=(-9.2, 2.3), method="bounded")
+    return float(np.exp(result.x))
+
+
+def loto_temperature_scale(
+    log_scores: np.ndarray,
+    true_index: np.ndarray,
+    log_prior: np.ndarray,
+    groups: np.ndarray,
+) -> tuple[np.ndarray, dict[int, float]]:
+    """Leave-one-group-out temperature scaling (falls back to k-fold CV for one group).
+
+    Args:
+        log_scores: (S, |H|) finite log likelihoods in nats
+        true_index: (S,) index of the true hypothesis for each sample
+        log_prior: (|H|,) log p(h)
+        groups: (S,) integer group (e.g. task) id per sample
+
+    Returns:
+        Out-of-fold scaled log likelihoods and per-group fitted inverse temperature beta
+    """
+    if log_scores.ndim != 2 or log_scores.shape[0] != true_index.shape[0]:
+        raise ValueError(
+            f"log_scores {log_scores.shape} does not align with {true_index.shape[0]} samples"
+        )
+    if groups.shape != (log_scores.shape[0],):
+        raise ValueError(
+            f"groups {groups.shape} does not align with {log_scores.shape[0]} samples"
+        )
+    if log_scores.shape[0] == 0:
+        raise ValueError("log_scores must contain at least one sample")
+    if log_scores.shape[1] != log_prior.shape[0]:
+        raise ValueError(
+            f"log_scores has {log_scores.shape[1]} hypotheses, prior has {log_prior.shape[0]}"
+        )
+    unique_groups = sorted(set(int(g) for g in groups))
+    scaled = np.empty_like(log_scores, dtype=float)
+    per_group_beta: dict[int, float] = {}
+
+    if len(unique_groups) >= 2:
+        for held in unique_groups:
+            test = groups == held
+            train = ~test
+            beta = fit_inverse_temperature(
+                log_scores[train], true_index[train], log_prior
+            )
+            scaled[test] = beta * log_scores[test]
+            per_group_beta[held] = beta
+    else:
+        folds = min(5, len(true_index))
+        if folds < 2:
+            beta = fit_inverse_temperature(log_scores, true_index, log_prior)
+            scaled[:] = beta * log_scores
+            per_group_beta[unique_groups[0]] = beta
+        else:
+            indices = np.arange(len(true_index))
+            fold_betas = []
+            for fold in range(folds):
+                test = (indices % folds) == fold
+                train = ~test
+                beta = fit_inverse_temperature(
+                    log_scores[train], true_index[train], log_prior
+                )
+                scaled[test] = beta * log_scores[test]
+                fold_betas.append(beta)
+            per_group_beta[unique_groups[0]] = float(np.mean(fold_betas))
+
+    return scaled, per_group_beta

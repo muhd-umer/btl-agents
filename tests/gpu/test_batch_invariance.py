@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sys
+
 import numpy as np
 import pytest
 
@@ -33,10 +35,20 @@ def test_hypothesis_differences_survive_a_changed_batch_composition(invariance):
     assert invariance["single_rel_err"] < TOLERANCE
 
 
-def test_batch_invariance_must_be_requested_before_vllm_is_imported():
-    import vllm  # noqa: F401
+def test_batch_invariance_must_be_requested_before_vllm_is_imported(monkeypatch):
+    monkeypatch.delenv("VLLM_BATCH_INVARIANT", raising=False)
+    monkeypatch.setitem(sys.modules, "vllm", object())
 
     from btl.lm.backend import enable_batch_invariance
 
     with pytest.raises(RuntimeError, match="already imported"):
         enable_batch_invariance()
+
+
+def test_enable_batch_invariance_is_idempotent_when_already_enabled(monkeypatch):
+    monkeypatch.setenv("VLLM_BATCH_INVARIANT", "1")
+    monkeypatch.setitem(sys.modules, "vllm", object())
+
+    from btl.lm.backend import enable_batch_invariance
+
+    enable_batch_invariance()

@@ -10,7 +10,12 @@ from btl.lm.backend import LMBackend
 from btl.types import Draw, Task
 
 
-def replay_err(backend: LMBackend, task: Task, draws: Sequence[Draw]) -> np.ndarray:
+def replay_err(
+    backend: LMBackend,
+    task: Task,
+    draws: Sequence[Draw],
+    estimator_transcript: Sequence[str] = (),
+) -> np.ndarray:
     """Difference between a message's generation logprob and its score under the same prompt.
 
     The sender reports log pi(m | prefix) while decoding one token at a time; the decoder
@@ -20,12 +25,13 @@ def replay_err(backend: LMBackend, task: Task, draws: Sequence[Draw]) -> np.ndar
         backend: the scoring backend
         task: the instance the draws belong to
         draws: every draw of that task
+        estimator_transcript: transcript that estimator draws were conditioned on
 
     Returns:
         One signed error in nats per draw, scored minus generated
     """
     tokenizer = backend.tokenizer()
-    contexts = draw_contexts(task, draws)
+    contexts = draw_contexts(task, draws, estimator_transcript=estimator_transcript)
     prefixes = [
         sender_prefix_ids(
             tokenizer, task, task.hypothesis_text(d.hypothesis), transcript
@@ -67,9 +73,10 @@ def batch_invariance_err(
     spans = [list(span_ids)] * len(prefixes)
 
     def spread(a: list[float], b: list[float]) -> tuple[float, float]:
-        absolute = max(abs(y - x) for x, y in zip(a, b))
-        relative = max(abs((b[i] - b[0]) - (a[i] - a[0])) for i in range(1, len(a)))
-        return absolute, relative
+        diffs = [y - x for x, y in zip(a, b)]
+        if not diffs:
+            return 0.0, 0.0
+        return max(abs(d) for d in diffs), max(diffs) - min(diffs)
 
     together = backend.score(prefixes, spans)
     repeated = backend.score(prefixes, spans)

@@ -12,8 +12,11 @@ def enable_batch_invariance() -> None:
     """Make vllm's logprobs independent of batch composition.
 
     Raises:
-        RuntimeError: if vllm was already imported, since the flag is read at import time
+        RuntimeError: if vllm was already imported without VLLM_BATCH_INVARIANT=1,
+            since the flag is read at import time
     """
+    if os.environ.get("VLLM_BATCH_INVARIANT") == "1":
+        return
     if "vllm" in sys.modules:
         raise RuntimeError(
             "vllm is already imported; enable_batch_invariance must run before the first import"
@@ -21,11 +24,25 @@ def enable_batch_invariance() -> None:
     os.environ["VLLM_BATCH_INVARIANT"] = "1"
 
 
+def _normalize_token_ids(
+    value: int | list[int] | tuple[int, ...] | None,
+) -> set[int]:
+    if value is None:
+        return set()
+    if isinstance(value, (list, tuple)):
+        return {int(token_id) for token_id in value}
+    return {int(value)}
+
+
 class LMBackend(Protocol):
     def tokenizer(self): ...
 
     def generate(
-        self, prompts: Sequence[Sequence[int]], max_tokens: int, seeds: Sequence[int]
+        self,
+        prompts: Sequence[Sequence[int]],
+        max_tokens: int,
+        seeds: Sequence[int],
+        temperature: float = 1.0,
     ) -> list[Generation]: ...
 
     def score(
@@ -90,9 +107,9 @@ class VLLMBackend:
         raw = self._llm.llm_engine.model_config.try_get_generation_config().get(
             "eos_token_id"
         )
-        ids = set(raw) if isinstance(raw, list) else set() if raw is None else {raw}
-        if self._tokenizer.eos_token_id is not None:
-            ids.add(self._tokenizer.eos_token_id)
+        ids = _normalize_token_ids(raw) | _normalize_token_ids(
+            self._tokenizer.eos_token_id
+        )
         if not ids:
             raise RuntimeError(
                 "model declares no stop token ids; the end-of-turn invariant cannot be checked"
@@ -102,12 +119,16 @@ class VLLMBackend:
     def _params(self, seed: int, **overrides):
         from vllm import SamplingParams
 
-        return SamplingParams(
-            temperature=1.0, top_p=1.0, top_k=-1, seed=seed, **overrides
-        )
+        params = {"temperature": 1.0, "top_p": 1.0, "top_k": -1, "seed": seed}
+        params.update(overrides)
+        return SamplingParams(**params)
 
     def generate(
-        self, prompts: Sequence[Sequence[int]], max_tokens: int, seeds: Sequence[int]
+        self,
+        prompts: Sequence[Sequence[int]],
+        max_tokens: int,
+        seeds: Sequence[int],
+        temperature: float = 1.0,
     ) -> list[Generation]:
         """Sample one continuation per prompt.
 
@@ -118,18 +139,26 @@ class VLLMBackend:
                 log pi(m | prefix) the replay control compares against
             seeds: one seed per prompt; they must vary across repeated draws of the same
                 prompt or every information estimate collapses to a single sample
+            temperature: sampling temperature; must remain 1.0 for on-policy sender draws
 
         Returns:
             One Generation per prompt, in order
         """
-        from vllm import TokensPrompt
-
         if len(seeds) != len(prompts):
             raise ValueError(f"{len(prompts)} prompts but {len(seeds)} seeds")
+        if not prompts:
+            return []
+
+        from vllm import TokensPrompt
 
         outputs = self._llm.generate(
             [TokensPrompt(prompt_token_ids=list(prompt)) for prompt in prompts],
-            [self._params(seed, max_tokens=max_tokens, logprobs=0) for seed in seeds],
+            [
+                self._params(
+                    seed, max_tokens=max_tokens, logprobs=0, temperature=temperature
+                )
+                for seed in seeds
+            ],
             use_tqdm=False,
         )
         generations = []
@@ -167,6 +196,9 @@ class VLLMBackend:
         Returns:
             One Generation per prompt, in order
         """
+        if not prompts:
+            return []
+
         from vllm import SamplingParams, TokensPrompt
         from vllm.sampling_params import StructuredOutputsParams
 
@@ -210,10 +242,12 @@ class VLLMBackend:
         Returns:
             One summed logprob in nats per pair, in order
         """
-        from vllm import TokensPrompt
-
         if len(spans) != len(prefixes):
             raise ValueError(f"{len(prefixes)} prefixes but {len(spans)} spans")
+        if not prefixes:
+            return []
+
+        from vllm import TokensPrompt
 
         sequences = [list(prefix) + list(span) for prefix, span in zip(prefixes, spans)]
         outputs = self._llm.generate(

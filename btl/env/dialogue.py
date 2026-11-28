@@ -137,12 +137,17 @@ def draw_estimator_samples(
     ]
 
 
-def draw_contexts(task: Task, draws: Sequence[Draw]) -> list[tuple[Draw, list[str]]]:
+def draw_contexts(
+    task: Task,
+    draws: Sequence[Draw],
+    estimator_transcript: Sequence[str] = (),
+) -> list[tuple[Draw, list[str]]]:
     """Pair every saved draw with the transcript its sender was conditioned on.
 
     Args:
         task: the instance the draws belong to
         draws: every draw of that task
+        estimator_transcript: transcript that estimator draws were conditioned on
 
     Returns:
         One (draw, transcript) pair per draw, dialogue turns first and in order
@@ -153,21 +158,31 @@ def draw_contexts(task: Task, draws: Sequence[Draw]) -> list[tuple[Draw, list[st
     ]
 
     pairs = [(d, transcript_lines(utterances[:turn])) for turn, d in enumerate(ordered)]
-    return pairs + [(d, []) for d in draws if d.kind == "estimator"]
+    return pairs + [
+        (d, list(estimator_transcript)) for d in draws if d.kind == "estimator"
+    ]
 
 
-def verify_prompts(tokenizer, task: Task, draws: Sequence[Draw]) -> None:
+def verify_prompts(
+    tokenizer,
+    task: Task,
+    draws: Sequence[Draw],
+    estimator_transcript: Sequence[str] = (),
+) -> None:
     """Confirm every saved message is about to be scored under the prompt it came from.
 
     Args:
         tokenizer: the model tokenizer
         task: the instance the draws belong to
         draws: every draw of that task, dialogue and estimator alike
+        estimator_transcript: transcript that estimator draws were conditioned on
 
     Raises:
         RuntimeError: if any draw's prompt no longer renders to the hash it was saved with
     """
-    for draw, transcript in draw_contexts(task, draws):
+    for draw, transcript in draw_contexts(
+        task, draws, estimator_transcript=estimator_transcript
+    ):
         prefix = sender_prefix_ids(
             tokenizer, task, task.hypothesis_text(draw.hypothesis), transcript
         )

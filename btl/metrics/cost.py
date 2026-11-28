@@ -14,9 +14,12 @@ def bits_per_token(information: float, token_counts: np.ndarray) -> float:
         Bits per token
 
     Raises:
-        ValueError: if the mean message length is not positive
+        ValueError: if token_counts is empty or the mean message length is not positive
     """
-    mean_length = float(np.mean(token_counts))
-    if mean_length <= 0:
+    counts = np.asarray(token_counts, dtype=float)
+    if counts.size == 0:
+        raise ValueError("token_counts must be non-empty")
+    mean_length = float(np.mean(counts))
+    if not np.isfinite(mean_length) or mean_length <= 0:
         raise ValueError("cannot divide information by a zero mean message length")
     return information / mean_length

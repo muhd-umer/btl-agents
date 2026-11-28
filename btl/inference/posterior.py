@@ -87,8 +87,10 @@ def decide(
         union = (union[:, None, :] | masks[None, :, :]).reshape(-1, len(task.facts))
         weight = (weight[:, None] * posteriors[agent][None, :]).reshape(-1)
 
-    best = task.option_scores(union).argmax(axis=1)
-    mass = np.bincount(best, weights=weight, minlength=task.num_options)
+    scores = task.option_scores(union)
+    winners = scores == scores.max(axis=1, keepdims=True)
+    share = winners / winners.sum(axis=1, keepdims=True)
+    mass = weight @ share
     return int(mass.argmax()), mass
 
 

@@ -92,6 +92,8 @@ class LiteralParser:
         Returns:
             A (len(messages), |P|) array of log odds in nats
         """
+        if not messages:
+            return np.empty((0, len(private_facts(task))), dtype=float)
         prefixes, spans = self._fact_questions(task, messages)
         scores = np.asarray(self.backend.score(prefixes, spans)).reshape(
             len(messages), len(private_facts(task)), len(VERDICTS)
@@ -99,6 +101,8 @@ class LiteralParser:
         return scores[:, :, 0] - scores[:, :, 1]
 
     def parse(self, task: Task, messages: Sequence[str]) -> list[Literal]:
+        if not messages:
+            return []
         tokenizer = self.backend.tokenizer()
         pool = private_facts(task)
         encode = lambda text: tokenizer.encode(
@@ -106,8 +110,12 @@ class LiteralParser:
         )  # noqa: E731
 
         verdicts = [encode(v) for v in VERDICTS]
-        answers = [encode(f" {option}") for option in task.options] + [encode(" None")]
-        stances = [encode(f" {stance}") for stance in STANCES]
+        answers = [encode(option) for option in task.options] + [encode("None")]
+        # Score both lowercase and capitalized forms at assistant-turn start and sum
+        # their probabilities via logaddexp so turn-initial capitalization does not skew stances.
+        stance_variants = [
+            (encode(stance), encode(stance.capitalize())) for stance in STANCES
+        ]
 
         prefixes, spans = [], []
         for message in messages:
@@ -139,14 +147,18 @@ class LiteralParser:
                         message=body, option=option, **vars(task.scene.vocabulary)
                     )
                 )
-                for ids in stances:
+                for lower_ids, title_ids in stance_variants:
                     prefixes.append(prefix)
-                    spans.append(ids)
+                    spans.append(lower_ids)
+                    prefixes.append(prefix)
+                    spans.append(title_ids)
 
         scores = self.backend.score(prefixes, spans)
 
         per_message = (
-            len(pool) * len(VERDICTS) + len(answers) + task.num_options * len(STANCES)
+            len(pool) * len(VERDICTS)
+            + len(answers)
+            + task.num_options * len(STANCES) * 2
         )
         parsed = []
         for index in range(len(messages)):
@@ -154,13 +166,18 @@ class LiteralParser:
             cut = len(pool) * len(VERDICTS)
             facts = np.asarray(block[:cut]).reshape(len(pool), len(VERDICTS))
             choice = int(np.argmax(block[cut : cut + len(answers)]))
-            stance_scores = np.asarray(block[cut + len(answers) :]).reshape(
-                task.num_options, len(STANCES)
+            raw_stance_scores = np.asarray(block[cut + len(answers) :]).reshape(
+                task.num_options, len(STANCES), 2
+            )
+            stance_scores = np.logaddexp(
+                raw_stance_scores[:, :, 0], raw_stance_scores[:, :, 1]
             )
             parsed.append(
                 validate(
                     Literal(
-                        facts=tuple(facts[:, 0] - facts[:, 1] > self.threshold),
+                        facts=tuple(
+                            bool(v) for v in (facts[:, 0] - facts[:, 1] > self.threshold)
+                        ),
                         recommendation=(
                             NO_RECOMMENDATION if choice == task.num_options else choice
                         ),

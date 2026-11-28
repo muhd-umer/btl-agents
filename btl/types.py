@@ -110,7 +110,14 @@ class Task:
             A 16-character hex digest
         """
         payload = repr(
-            (self.options, self.facts, self.shared, self.hypotheses, self.briefings)
+            (
+                self.scene,
+                self.options,
+                self.facts,
+                self.shared,
+                self.hypotheses,
+                self.briefings,
+            )
         ).encode()
         return hashlib.blake2b(payload, digest_size=8).hexdigest()
 

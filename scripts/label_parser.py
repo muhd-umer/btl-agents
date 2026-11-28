@@ -3,11 +3,17 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
 from rich.console import Console
 from rich.logging import RichHandler
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from btl.receivers.parse import (
     NO_RECOMMENDATION,
@@ -124,6 +130,7 @@ def label(args) -> None:
         records.append(
             {
                 "task": draw.task,
+                "task_digest": task.digest,
                 "kind": draw.kind,
                 "index": draw.index,
                 "text": draw.generation.text,
@@ -176,7 +183,7 @@ def field_scores(rows: list[tuple[dict, object]]) -> dict[str, float]:
     }
 
 
-THRESHOLDS = tuple(float(t) for t in np.arange(-30.0, 4.01, 0.25))
+THRESHOLDS = tuple(float(t) for t in np.arange(-30.0, 15.01, 0.25))
 
 
 def fact_scores(truth: np.ndarray, predicted: np.ndarray) -> dict[str, float]:
@@ -199,29 +206,93 @@ def fact_scores(truth: np.ndarray, predicted: np.ndarray) -> dict[str, float]:
     }
 
 
+def select_threshold(
+    truth: np.ndarray,
+    margins: np.ndarray,
+    thresholds: Sequence[float] = THRESHOLDS,
+) -> tuple[float, dict[str, float]]:
+    """Choose the fact-margin threshold maximizing F1.
+
+    Breaks F1 ties by choosing the highest-precision threshold, and when precision also ties
+    on a plateau chooses the plateau midpoint rather than the leftmost false-positive-prone edge.
+    """
+    if not thresholds:
+        raise ValueError("thresholds must be non-empty")
+    candidates = [
+        (float(threshold), fact_scores(truth, margins > threshold))
+        for threshold in sorted(thresholds)
+    ]
+    best_f1 = max(scored["f1"] for _, scored in candidates)
+    f1_tied = [
+        item for item in candidates if abs(item[1]["f1"] - best_f1) <= 1e-12
+    ]
+    best_precision = max(scored["precision"] for _, scored in f1_tied)
+    prec_tied = [
+        item
+        for item in f1_tied
+        if abs(item[1]["precision"] - best_precision) <= 1e-12
+    ]
+    return prec_tied[len(prec_tied) // 2]
+
+
+def validate_labels(records: Sequence[dict], tasks: Sequence[Task]) -> None:
+    """Verify saved labels align with the loaded tasks."""
+    for row in records:
+        index = row["task"]
+        if not 0 <= index < len(tasks):
+            raise ValueError(
+                f"label references task {index}, but only {len(tasks)} tasks were loaded"
+            )
+        task = tasks[index]
+        if "task_digest" in row and row["task_digest"] is not None:
+            if row["task_digest"] != task.digest:
+                raise ValueError(
+                    f"label for task {index} has task_digest {row['task_digest']!r}, "
+                    f"expected {task.digest!r}"
+                )
+        expected_facts = len(private_facts(task))
+        if len(row["facts"]) != expected_facts:
+            raise ValueError(
+                f"label for task {index} has {len(row['facts'])} facts, "
+                f"expected {expected_facts}"
+            )
+        expected_stances = task.num_options
+        if len(row["stances"]) != expected_stances:
+            raise ValueError(
+                f"label for task {index} has {len(row['stances'])} stances, "
+                f"expected {expected_stances}"
+            )
+
+
 def evaluate(args) -> None:
     """Score the parser against the labels and choose the fact threshold on held-out tasks.
 
     The threshold trades the precision of the stated-or-not answer for its recall, so it is
     picked on one half of the tasks and reported on the other
     """
-    from btl.lm.backend import VLLMBackend
-
     records = json.loads(args.out.read_text())
     if not records:
         raise ValueError(f"{args.out} holds no labels; run without --evaluate first")
     tasks = load_tasks(Path(args.draws) / "tasks.json")
+    validate_labels(records, tasks)
 
     task_ids = sorted({row["task"] for row in records})
     half = len(task_ids) // 2
     if half == 0:
-        raise ValueError("need at least two tasks of labels to split selection from reporting")
+        raise ValueError(
+            "need at least two tasks of labels to split selection from reporting"
+        )
     select_on, report_on = set(task_ids[:half]), set(task_ids[half:])
 
+    from btl.lm.backend import VLLMBackend
+
     backend = VLLMBackend(
-        model=args.model, max_model_len=4096, gpu_memory_utilization=0.6
+        model=args.model,
+        max_model_len=args.max_model_len,
+        gpu_memory_utilization=args.gpu_memory_utilization,
+        enforce_eager=args.enforce_eager,
     )
-    parser = LiteralParser(backend)
+    parser = LiteralParser(backend, threshold=args.threshold)
 
     rows, margins, labels, owners = [], [], [], []
     for index in task_ids:
@@ -238,7 +309,8 @@ def evaluate(args) -> None:
 
     overall = field_scores(rows)
     log.info(
-        "at the current threshold 0.0: facts F1 %.3f (P %.3f R %.3f)  recommendation %.3f  stance %.3f",
+        "at the configured threshold %+.2f: facts F1 %.3f (P %.3f R %.3f)  recommendation %.3f  stance %.3f",
+        args.threshold,
         overall["facts"],
         overall["facts_precision"],
         overall["facts_recall"],
@@ -246,14 +318,13 @@ def evaluate(args) -> None:
         overall["stance"],
     )
 
-    chosen, best = 0.0, -1.0
     log.info("threshold sweep, selection tasks %s:", sorted(select_on))
     picked = np.isin(owner, list(select_on))
+    chosen, best_scored = select_threshold(label[picked], margin[picked], THRESHOLDS)
+    best = best_scored["f1"]
     for threshold in THRESHOLDS:
-        scored = fact_scores(label[picked], margin[picked] > threshold)
-        if scored["f1"] > best:
-            chosen, best = threshold, scored["f1"]
         if abs(threshold % 1.0) < 1e-9:
+            scored = fact_scores(label[picked], margin[picked] > threshold)
             log.info(
                 "  %+5.1f  P %.3f  R %.3f  F1 %.3f",
                 threshold,
@@ -263,7 +334,7 @@ def evaluate(args) -> None:
             )
 
     held = np.isin(owner, list(report_on))
-    at_zero = fact_scores(label[held], margin[held] > 0.0)
+    at_configured = fact_scores(label[held], margin[held] > args.threshold)
     at_chosen = fact_scores(label[held], margin[held] > chosen)
     log.info(
         "chosen threshold %+.2f (selection F1 %.3f); on reporting tasks %s:",
@@ -272,10 +343,11 @@ def evaluate(args) -> None:
         sorted(report_on),
     )
     log.info(
-        "   0.00  P %.3f  R %.3f  F1 %.3f",
-        at_zero["precision"],
-        at_zero["recall"],
-        at_zero["f1"],
+        "  %+5.2f  P %.3f  R %.3f  F1 %.3f",
+        args.threshold,
+        at_configured["precision"],
+        at_configured["recall"],
+        at_configured["f1"],
     )
     log.info(
         "  %+5.2f  P %.3f  R %.3f  F1 %.3f",
@@ -307,6 +379,14 @@ def main() -> None:
         "--evaluate", action="store_true", help="score the parser instead of labelling"
     )
     parser.add_argument("--model", default="Qwen/Qwen3-4B")
+    parser.add_argument("--threshold", type=float, default=0.0)
+    parser.add_argument("--gpu-memory-utilization", type=float, default=0.6)
+    parser.add_argument("--max-model-len", type=int, default=4096)
+    parser.add_argument(
+        "--enforce-eager",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+    )
     args = parser.parse_args()
 
     evaluate(args) if args.evaluate else label(args)

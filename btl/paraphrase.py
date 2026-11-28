@@ -13,22 +13,24 @@ FLUENT_PROMPT = """A {speaker_noun} sent this message to their {group_noun}:
 
 "{message}"
 
-Rewrite the message in different words. Keep every claim it makes, keep which {option_noun} it
-recommends, and keep how positive or negative it is about each {option_noun}. Change the wording,
-the sentence structure and the order things are said in. Do not add a claim it does not make and
-do not leave out a claim it does make. Keep it to about the same length as the original, neither
-longer nor shorter. Reply with the rewritten message and nothing else."""
+Rewrite the message as a single paragraph in different words. Keep every claim it makes, keep
+which {option_noun} it recommends, and keep how positive or negative it is about each
+{option_noun}. Change the wording, the sentence structure and the order things are said in. Do not
+add a claim it does not make and do not leave out a claim it does make. Keep it to about the same
+length as the original, neither longer nor shorter. Do not use bullet points, numbering, quotation
+marks, or line breaks. Reply with the rewritten message and nothing else."""
 
 FLAT_PROMPT = """A {speaker_noun} sent this message to their {group_noun}:
 
 "{message}"
 
-Rewrite it as a flat list of plain statements. Use short declarative sentences, one claim each,
-with the recommendation last. Keep every claim it makes and keep how positive or negative it is
-about each {option_noun}, but strip out the hedging, the emphasis, the reasoning, the comparisons
-and every connecting phrase. Do not add a claim it does not make and do not leave out a claim it
-does make. Keep it to about the same length as the original, neither longer nor shorter. Reply
-with the rewritten message and nothing else."""
+Rewrite it as a single paragraph of plain statements. Use short declarative sentences, one claim
+each, with the recommendation last. Keep every claim it makes (including any factual comparisons
+between {options_noun}) and keep how positive or negative it is about each {option_noun}, but strip
+out the hedging, the emphasis, the reasoning, and every connecting phrase. Do not add a claim it
+does not make and do not leave out a claim it does make. Keep it to about the same length as the
+original, neither longer nor shorter. Do not use bullet points, numbering, quotation marks, or line
+breaks. Reply with the rewritten message and nothing else."""
 
 
 def paraphrase(
@@ -39,6 +41,7 @@ def paraphrase(
     seed: int = 0,
     prompt: str = FLUENT_PROMPT,
     condition: str = "fluent",
+    temperature: float = 0.0,
 ) -> list[Generation]:
     """Rewrite each message, holding its literal content fixed and changing its surface form.
 
@@ -54,6 +57,7 @@ def paraphrase(
         seed: run seed the per-message seeds are derived from
         prompt: which rewrite to ask for, FLUENT_PROMPT or FLAT_PROMPT
         condition: name of the rewrite condition, which keeps the conditions' seeds apart
+        temperature: decoding temperature for the rewriter (default 0.0 for greedy fidelity)
 
     Returns:
         One rewrite per message, in order
@@ -79,7 +83,9 @@ def paraphrase(
             )
         )
         seeds.append(derive_seed(seed, "paraphrase", condition, task.digest, index))
-    return backend.generate(prompts, max_tokens=max_tokens, seeds=seeds)
+    return backend.generate(
+        prompts, max_tokens=max_tokens, seeds=seeds, temperature=temperature
+    )
 
 
 def token_jaccard_distance(original: Generation, rewritten: Generation) -> float:
@@ -141,16 +147,22 @@ def regression_to_mean(original: np.ndarray, rewritten: np.ndarray) -> dict[str,
         The mean shift in nats, and the mean slope and correlation of the penalty
         against the original log likelihood
     """
-    delta = rewritten - original
+    original = np.asarray(original, dtype=float)
+    delta = np.asarray(rewritten, dtype=float) - original
     slopes, correlations = [], []
     for row in range(len(delta)):
         x, y = original[row], delta[row]
+        x_varies = x.size > 1 and np.ptp(x) > 0 and np.std(x) > 0
+        y_varies = y.size > 1 and np.ptp(y) > 0 and np.std(y) > 0
+        if not x_varies or not y_varies:
+            slopes.append(0.0)
+            continue
         design = np.vstack([x, np.ones_like(x)]).T
         coefficients, *_ = np.linalg.lstsq(design, y, rcond=None)
-        slopes.append(coefficients[0])
-        correlations.append(np.corrcoef(x, y)[0, 1])
+        slopes.append(float(coefficients[0]))
+        correlations.append(float(np.corrcoef(x, y)[0, 1]))
     return {
         "mean_shift": float(delta.mean(axis=1).mean()),
-        "slope": float(np.mean(slopes)),
-        "correlation": float(np.mean(correlations)),
+        "slope": float(np.mean(slopes)) if slopes else 0.0,
+        "correlation": float(np.mean(correlations)) if correlations else 0.0,
     }

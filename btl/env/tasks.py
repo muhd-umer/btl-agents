@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import numpy as np
 
@@ -42,7 +43,8 @@ def hidden_profile_holds(task: Task, briefings: tuple[int, ...], margin: float) 
     may reach it by averaging over the prior either
 
     Args:
-        task: the instance, whose own briefings are ignored
+        task: the instance, whose own briefings are ignored (its best_option is only
+            checked when briefings matches task.briefings)
         briefings: one hypothesis index per agent
         margin: minimum score gap an argmax must win by to count as decided
 
@@ -60,7 +62,9 @@ def hidden_profile_holds(task: Task, briefings: tuple[int, ...], margin: float) 
     for briefing in briefings:
         pooled[list(task.hypotheses[briefing])] = True
     best = argmax_with_margin(effects[pooled].sum(0), margin)
-    if best is None or best == public_choice or best != task.best_option:
+    if best is None or best == public_choice:
+        return False
+    if briefings == task.briefings and best != task.best_option:
         return False
 
     for briefing in briefings:
@@ -68,7 +72,10 @@ def hidden_profile_holds(task: Task, briefings: tuple[int, ...], margin: float) 
         solo[list(task.hypotheses[briefing])] = True
         if argmax_with_margin(effects[solo].sum(0), margin) == best:
             return False
-    return all(choice != best for choice in uninformed_decision(task))
+    return all(
+        choice != best
+        for choice in uninformed_decision(dataclasses.replace(task, briefings=briefings))
+    )
 
 
 def generate_task(
