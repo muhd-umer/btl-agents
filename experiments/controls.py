@@ -16,6 +16,7 @@ from btl.metrics.information import (
     entropy_vs_log_loss,
     null_information,
     posterior_probabilities,
+    priors_match,
     recovered_information,
     permutation_information,
 )
@@ -23,6 +24,63 @@ from btl.receivers.exact import ExactDecoder
 from btl.records import load_draws, load_tasks, save_metadata
 
 log = logging.getLogger("btl.controls")
+
+
+def evaluate_control_gates(
+    replay: np.ndarray,
+    invariance: dict[str, float],
+    exact_null: float,
+    replay_tolerance: float,
+    rel_err_tolerance: float,
+) -> list[str]:
+    """Validate control metrics against tolerances, rejecting NaN/Inf values."""
+    failures: list[str] = []
+    if replay.size == 0 or not np.all(np.isfinite(replay)):
+        failures.append("replay errors are empty or contain non-finite values")
+    else:
+        max_replay = float(np.abs(replay).max())
+        if max_replay > replay_tolerance:
+            failures.append(
+                f"replay error {max_replay:.3e} exceeds {replay_tolerance}"
+            )
+
+    repeat_rel_err = invariance["repeat_rel_err"]
+    if not np.isfinite(repeat_rel_err):
+        failures.append(f"repeat relative error is non-finite ({repeat_rel_err})")
+    elif repeat_rel_err > rel_err_tolerance:
+        failures.append(
+            f"repeat relative error {repeat_rel_err:.3e} exceeds {rel_err_tolerance}"
+        )
+
+    single_rel_err = invariance["single_rel_err"]
+    if not np.isfinite(single_rel_err):
+        failures.append(f"single-call relative error is non-finite ({single_rel_err})")
+    elif single_rel_err > rel_err_tolerance:
+        failures.append(
+            f"single-call relative error {single_rel_err:.3e} exceeds {rel_err_tolerance}"
+        )
+
+    if not np.isfinite(exact_null):
+        failures.append(f"null information is non-finite ({exact_null})")
+    elif exact_null >= 0.0:
+        failures.append(
+            f"null information {exact_null:.3f} is not negative; the decoder is not conditioning"
+        )
+    return failures
+
+
+def sanitize_for_json(value):
+    """Replace non-finite floats (NaN/Inf) with None so output is valid RFC 8259 JSON."""
+    if isinstance(value, (float, np.floating)):
+        v = float(value)
+        return v if np.isfinite(v) else None
+    if isinstance(value, dict):
+        return {k: sanitize_for_json(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [sanitize_for_json(v) for v in value]
+    if isinstance(value, tuple):
+        return [sanitize_for_json(v) for v in value]
+    return value
 
 
 @hydra.main(version_base=None, config_path="../conf", config_name="config")
@@ -45,7 +103,6 @@ def main(cfg: DictConfig) -> None:
         seed=cfg.seed,
     )
     decoder = ExactDecoder(backend)
-    failures = []
 
     errors, scores, truths, priors = [], [], [], []
     for index, task in enumerate(tasks):
@@ -62,11 +119,11 @@ def main(cfg: DictConfig) -> None:
         truths.append(np.array([d.hypothesis for d in samples]))
         priors.append(task.log_prior)
 
-    log_prior = priors[0]
-    if not all(np.allclose(p, log_prior) for p in priors):
+    if not priors_match(priors):
         raise ValueError(
             "tasks disagree on the hypothesis prior; the controls pool across tasks"
         )
+    log_prior = priors[0]
     log_scores = np.concatenate(scores)
     truth = np.concatenate(truths)
 
@@ -74,14 +131,10 @@ def main(cfg: DictConfig) -> None:
     log.info(
         "replay: %d messages, mean %+.3e nats, max |error| %.3e, worst %+.3e",
         replay.size,
-        replay.mean(),
-        np.abs(replay).max(),
-        replay[np.argmax(np.abs(replay))],
+        replay.mean() if replay.size else float("nan"),
+        np.abs(replay).max() if replay.size else float("nan"),
+        replay[np.argmax(np.abs(replay))] if replay.size else float("nan"),
     )
-    if np.abs(replay).max() > cfg.controls.replay_tolerance:
-        failures.append(
-            f"replay error {np.abs(replay).max():.3e} exceeds {cfg.controls.replay_tolerance}"
-        )
 
     first = [d for d in draws if d.task == 0 and d.kind == "estimator"][0]
     invariance = batch_invariance_err(backend, tasks[0], first.generation.token_ids)
@@ -92,11 +145,6 @@ def main(cfg: DictConfig) -> None:
         invariance["single_err"],
         invariance["single_rel_err"],
     )
-    if invariance["repeat_rel_err"] > cfg.controls.rel_err_tolerance:
-        failures.append(
-            f"repeat relative error {invariance['repeat_rel_err']:.3e} "
-            f"exceeds {cfg.controls.rel_err_tolerance}"
-        )
 
     recovered = recovered_information(log_scores, truth, log_prior)
     mean_entropy, log_loss = entropy_vs_log_loss(log_scores, truth, log_prior)
@@ -136,10 +184,13 @@ def main(cfg: DictConfig) -> None:
         exact_null,
         recovered.bits,
     )
-    if exact_null >= 0.0:
-        failures.append(
-            f"null information {exact_null:.3f} is not negative; the decoder is not conditioning"
-        )
+    failures = evaluate_control_gates(
+        replay=replay,
+        invariance=invariance,
+        exact_null=exact_null,
+        replay_tolerance=cfg.controls.replay_tolerance,
+        rel_err_tolerance=cfg.controls.rel_err_tolerance,
+    )
 
     report = {
         "draws_dir": str(source),
@@ -148,8 +199,8 @@ def main(cfg: DictConfig) -> None:
         "batch_invariant": cfg.engine.batch_invariant,
         "replay": {
             "messages": int(replay.size),
-            "mean_nats": float(replay.mean()),
-            "max_abs_nats": float(np.abs(replay).max()),
+            "mean_nats": float(replay.mean()) if replay.size else None,
+            "max_abs_nats": float(np.abs(replay).max()) if replay.size else None,
         },
         "noise_floor_nats": invariance,
         "information_bits": recovered.bits,
@@ -165,7 +216,7 @@ def main(cfg: DictConfig) -> None:
         "failures": failures,
         "config": OmegaConf.to_container(cfg, resolve=True),
     }
-    save_metadata(output / "controls.json", report)
+    save_metadata(output / "controls.json", sanitize_for_json(report))
     log.info("wrote %s", output / "controls.json")
 
     if failures:

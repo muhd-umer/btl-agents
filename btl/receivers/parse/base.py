@@ -48,15 +48,20 @@ def private_facts(task: Task) -> tuple[int, ...]:
     return tuple(index for index in range(len(task.facts)) if index not in shared)
 
 
-def stated_facts(literals: Sequence[Literal]) -> np.ndarray:
+def stated_facts(
+    literals: Sequence[Literal], num_facts: int | None = None
+) -> np.ndarray:
     """The fact-mention part of the literal content, which is all the naive receiver reads.
 
     Args:
         literals: parsed messages
+        num_facts: number of private facts; preserves a 2D shape when `literals` is empty
 
     Returns:
         A boolean (len(literals), |P|) array
     """
+    if not literals and num_facts is not None:
+        return np.empty((0, num_facts), dtype=bool)
     return np.array([literal.facts for literal in literals], dtype=bool)
 
 

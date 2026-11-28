@@ -5,7 +5,8 @@ import math
 import numpy as np
 import pytest
 
-from btl.types import Observation, Scene, Vocabulary
+from btl.env.dialogue import draw_contexts
+from btl.types import Draw, Fact, Generation, Observation, Scene, Task, Vocabulary
 from btl.env.tasks import (
     argmax_with_margin,
     generate_task,
@@ -89,6 +90,27 @@ def test_digest_is_stable_and_distinguishes_instances():
     first, second = tasks(2)
     assert first.digest == first.digest
     assert first.digest != second.digest
+
+
+def test_digest_changes_when_scene_changes():
+    from dataclasses import replace
+
+    base = toy_task()
+    different_instruction = replace(
+        base,
+        scene=replace(base.scene, sender_instruction="Say something else."),
+    )
+    different_vocab = replace(
+        base,
+        scene=replace(
+            base.scene,
+            vocabulary=replace(base.scene.vocabulary, speaker_noun="panelist"),
+        ),
+    )
+
+    assert base.digest != different_instruction.digest
+    assert base.digest != different_vocab.digest
+    assert different_instruction.digest != different_vocab.digest
 
 
 @pytest.mark.parametrize(
@@ -178,3 +200,117 @@ def test_scenes_coexist_in_one_process():
     toy, hiring = toy_task(), generate_task(np.random.default_rng(0))
     assert toy.scene is TOY and hiring.scene is HIRING
     assert toy.digest != hiring.digest
+
+
+def test_hidden_profile_holds_ignores_task_briefings_for_alternative_briefings():
+    """Passing alternative briefings must not consult task.briefings or task.best_option."""
+    facts = (
+        Fact("Alpha is shared leader.", (2.5, 0.0, 0.0)),
+        Fact("Beta clue 1.", (0.0, 2.0, 0.0)),
+        Fact("Beta clue 2.", (0.0, 2.0, 0.0)),
+        Fact("Gamma clue 1.", (0.0, 0.0, 2.0)),
+        Fact("Gamma clue 2.", (0.0, 0.0, 2.0)),
+        Fact("Beta decisive clue.", (0.0, 10.0, 0.0)),
+    )
+    hypotheses = ((1,), (2,), (3,), (4,), (5,))
+
+    # task.briefings = (4, 4) would fail uninformed_decision (always picks Beta = 1),
+    # and task.best_option = 2 disagrees with the pooled best option (Beta = 1) of (0, 1).
+    task = Task(
+        scene=TOY,
+        options=("Alpha", "Beta", "Gamma"),
+        facts=facts,
+        shared=(0,),
+        hypotheses=hypotheses,
+        briefings=(4, 4),
+        best_option=2,
+    )
+    assert not hidden_profile_holds(task, task.briefings, margin=1.0)
+    assert hidden_profile_holds(task, (0, 1), margin=1.0)
+
+    # Alternative briefings whose pooled best option (Gamma = 2) differs from task.best_option (1).
+    valid_task = Task(
+        scene=TOY,
+        options=("Alpha", "Beta", "Gamma"),
+        facts=facts,
+        shared=(0,),
+        hypotheses=hypotheses,
+        briefings=(0, 1),
+        best_option=1,
+    )
+    assert hidden_profile_holds(valid_task, (0, 1), margin=1.0)
+    assert hidden_profile_holds(valid_task, (2, 3), margin=1.0)
+
+    # When briefings == task.briefings, task.best_option is still enforced.
+    mismatched_best = Task(
+        scene=TOY,
+        options=("Alpha", "Beta", "Gamma"),
+        facts=facts,
+        shared=(0,),
+        hypotheses=hypotheses,
+        briefings=(0, 1),
+        best_option=2,
+    )
+    assert not hidden_profile_holds(mismatched_best, mismatched_best.briefings, margin=1.0)
+
+
+def test_draw_contexts_preserves_estimator_transcript():
+    task = toy_task()
+    gen0 = Generation(
+        token_ids=(1,), text="first turn", finish_reason="stop", cumulative_logprob=-0.5
+    )
+    gen1 = Generation(
+        token_ids=(2,), text="second turn", finish_reason="stop", cumulative_logprob=-0.5
+    )
+    gen_est = Generation(
+        token_ids=(3,), text="estimator msg", finish_reason="stop", cumulative_logprob=-0.5
+    )
+    draws = [
+        Draw(
+            task=0,
+            kind="dialogue",
+            index=1,
+            speaker=1,
+            hypothesis=task.briefings[1],
+            seed=1,
+            prompt_hash="h1",
+            generation=gen1,
+        ),
+        Draw(
+            task=0,
+            kind="estimator",
+            index=0,
+            speaker=-1,
+            hypothesis=0,
+            seed=2,
+            prompt_hash="h2",
+            generation=gen_est,
+        ),
+        Draw(
+            task=0,
+            kind="dialogue",
+            index=0,
+            speaker=0,
+            hypothesis=task.briefings[0],
+            seed=0,
+            prompt_hash="h0",
+            generation=gen0,
+        ),
+    ]
+
+    default_contexts = draw_contexts(task, draws)
+    assert [(d.kind, d.index, t) for d, t in default_contexts] == [
+        ("dialogue", 0, []),
+        ("dialogue", 1, ["Agent 1: first turn"]),
+        ("estimator", 0, []),
+    ]
+
+    custom_transcript = ("Agent 1: prior context", "Agent 2: follow-up")
+    custom_contexts = draw_contexts(
+        task, draws, estimator_transcript=custom_transcript
+    )
+    assert [(d.kind, d.index, t) for d, t in custom_contexts] == [
+        ("dialogue", 0, []),
+        ("dialogue", 1, ["Agent 1: first turn"]),
+        ("estimator", 0, ["Agent 1: prior context", "Agent 2: follow-up"]),
+    ]

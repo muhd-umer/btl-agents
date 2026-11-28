@@ -12,9 +12,14 @@ def pytest_configure(config):
 
 
 def pytest_collection_modifyitems(config, items):
-    import torch
+    try:
+        import torch
 
-    if torch.cuda.is_available():
+        has_cuda = torch.cuda.is_available()
+    except ImportError:
+        has_cuda = False
+
+    if has_cuda:
         return
     skip = pytest.mark.skip(reason="no cuda device available")
     for item in items:

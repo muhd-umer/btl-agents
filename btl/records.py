@@ -112,11 +112,19 @@ def load_draws(path: Path) -> list[Draw]:
 
 
 def save_frame(path: Path, rows: Sequence[dict]) -> None:
-    pl.DataFrame(rows).write_parquet(path)
+    pl.DataFrame(rows, infer_schema_length=None).write_parquet(path)
 
 
 def load_frame(path: Path) -> pl.DataFrame:
     return pl.read_parquet(path)
+
+
+def read_sender_model(source: Path) -> str | None:
+    """Read the sender model name from a sample directory's metadata.json, if present."""
+    meta_path = source / "metadata.json"
+    if not meta_path.exists():
+        return None
+    return json.loads(meta_path.read_text()).get("model")
 
 
 def save_metadata(path: Path, metadata: dict) -> None:

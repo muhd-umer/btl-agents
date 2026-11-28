@@ -29,7 +29,8 @@ def brute_force(
             facts |= set(task.hypotheses[hypothesis])
             weight *= posteriors[agent][hypothesis]
         scores = task.effects[sorted(facts)].sum(0)
-        mass[int(np.argmax(scores))] += weight
+        winners = np.flatnonzero(scores == scores.max())
+        mass[winners] += weight / len(winners)
     return mass
 
 
@@ -110,3 +111,28 @@ def test_normalize_survives_a_single_surviving_hypothesis():
     weights = np.full(5, -np.inf)
     weights[2] = -3.0
     np.testing.assert_allclose(normalize(weights), [0, 0, 1, 0, 0])
+
+
+def test_decide_splits_option_score_ties_uniformly():
+    from btl.env.scenes import HIRING
+    from btl.types import Fact
+
+    # Hypothesis 0 ties options 0 and 1 at +1.0; hypothesis 1 gives option 1 a strict win (+2.0).
+    # With uniform tie-splitting, mass is (0.25, 0.75, 0.0); biased argmax would give (0.5, 0.5, 0.0)
+    # and pick option 0.
+    task = Task(
+        scene=HIRING,
+        options=("A", "B", "C"),
+        facts=(
+            Fact("shared", (0.0, 0.0, 0.0)),
+            Fact("tie_ab", (1.0, 1.0, 0.0)),
+            Fact("win_b", (0.0, 2.0, 0.0)),
+        ),
+        shared=(0,),
+        hypotheses=((1,), (2,)),
+        briefings=(0, 0),
+        best_option=1,
+    )
+    chosen, mass = decide(task, listener=0, posteriors={1: np.array([0.5, 0.5])})
+    np.testing.assert_allclose(mass, [0.25, 0.75, 0.0])
+    assert chosen == 1

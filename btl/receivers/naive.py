@@ -20,9 +20,12 @@ class NaiveLiteral:
     def log_likelihoods(
         self, task: Task, messages: Sequence[Generation], transcript: Sequence[str]
     ) -> np.ndarray:
-        stated = stated_facts(
-            self.parser.parse(task, [message.text for message in messages])
-        )
+        if not messages:
+            return np.empty((0, len(task.hypotheses)), dtype=float)
         contains = fact_matrix(task)
+        stated = stated_facts(
+            self.parser.parse(task, [message.text for message in messages]),
+            num_facts=contains.shape[1],
+        )
         consistent = ~np.any(stated[:, None, :] & ~contains[None, :, :], axis=2)
         return np.where(consistent, 0.0, -np.inf)
