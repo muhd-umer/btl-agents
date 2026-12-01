@@ -9,7 +9,7 @@ from hydra.core.hydra_config import HydraConfig
 from omegaconf import DictConfig, OmegaConf
 
 from btl.controls import batch_invariance_err, replay_err
-from btl.env.dialogue import verify_prompts
+from btl.env.dialogue import validate_prompts
 from btl.lm.backend import VLLMBackend
 from btl.metrics.information import (
     reliability_diagram,
@@ -40,9 +40,7 @@ def evaluate_control_gates(
     else:
         max_replay = float(np.abs(replay).max())
         if max_replay > replay_tolerance:
-            failures.append(
-                f"replay error {max_replay:.3e} exceeds {replay_tolerance}"
-            )
+            failures.append(f"replay error {max_replay:.3e} exceeds {replay_tolerance}")
 
     repeat_rel_err = invariance["repeat_rel_err"]
     if not np.isfinite(repeat_rel_err):
@@ -107,7 +105,7 @@ def main(cfg: DictConfig) -> None:
     errors, scores, truths, priors = [], [], [], []
     for index, task in enumerate(tasks):
         mine = [d for d in draws if d.task == index]
-        verify_prompts(backend.tokenizer(), task, mine)
+        validate_prompts(backend.tokenizer(), task, mine)
         errors.append(replay_err(backend, task, mine))
 
         samples = sorted(

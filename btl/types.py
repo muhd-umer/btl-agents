@@ -179,14 +179,17 @@ class Generation:
 class Draw:
     """One saved message, enough to re-score it later without regenerating.
 
-    Dialogue turns and estimator samples share this record so that every downstream receiver,
-    control and mismatch decoder reads one table
+    Dialogue turns, estimator samples and the draws a receiver fits on share this record so
+    that every downstream receiver, control and mismatch decoder reads one table
 
     Attributes:
-        kind: "dialogue" for a turn in a rollout, "estimator" for an independent draw
-            used by the information estimates
-        index: turn number for a dialogue draw, sample number for an estimator draw
-        speaker: the agent that spoke, or -1 for an estimator draw with no agent identity
+        task: index into the run's tasks, or -1 for a draw whose store is already keyed by
+            the task it belongs to
+        kind: "dialogue" for a turn in a rollout, "estimator" for an independent draw used by
+            the information estimates, "fit" for one of the per-hypothesis draws the pragmatic
+            receiver fits its tables on
+        index: turn number for a dialogue draw, sample number for an estimator or fit one
+        speaker: the agent that spoke, or -1 for a draw with no agent identity
         hypothesis: index into task.hypotheses of the briefing actually conditioned on
         prompt_hash: digest of the prompt token ids the message was sampled from
     """

@@ -93,9 +93,7 @@ def test_compute_task_gains_exact_additive_decomposition_on_alive_subset():
     )
     assert split["matched_form_gain"] != pytest.approx(split["form_gain"])
     assert (
-        measured["naive_literal"]
-        + split["pragmatic_gain"]
-        + split["matched_form_gain"]
+        measured["naive_literal"] + split["pragmatic_gain"] + split["matched_form_gain"]
     ) == pytest.approx(split["matched_exact_bits"])
 
 
@@ -157,7 +155,10 @@ def test_compute_pooled_gains_records_both_raw_and_calibrated_comparisons():
     assert res_uncal["raw_form_gain"] == pytest.approx(1.5)
     assert res_uncal["exact_raw_minus_pragmatic_cal"] == pytest.approx(1.0)
     assert res_uncal["calibrated_form_gain"] is None
-    assert measure_exp.compute_pooled_gains({"exact_decoder": pooled["exact_decoder"]}) == {}
+    assert (
+        measure_exp.compute_pooled_gains({"exact_decoder": pooled["exact_decoder"]})
+        == {}
+    )
 
 
 def test_diagnose_calibration_audit_measure_reports_both_calibrated_form_gains(
@@ -254,9 +255,7 @@ def test_evaluate_control_gates_enforces_single_rel_err_and_rejects_non_finite()
         assert f_null, f"expected exact_null failure for {bad_val}"
 
     # Empty replay fails cleanly.
-    assert controls_exp.evaluate_control_gates(
-        np.array([]), good_inv, -0.5, 1e-2, 1e-2
-    )
+    assert controls_exp.evaluate_control_gates(np.array([]), good_inv, -0.5, 1e-2, 1e-2)
 
 
 # --- M4: paraphrase.py mismatched-model check & truncated original exclusion ---
@@ -309,7 +308,7 @@ def test_paraphrase_mismatched_model_retokenizes_and_excludes_truncated_original
     save_draws(source / "draws.parquet", draws)
 
     seen_spans: list[list[int]] = []
-    verify_called = False
+    validate_called = False
 
     class FakeTokenizer:
         eos_token_id = 777
@@ -339,15 +338,16 @@ def test_paraphrase_mismatched_model_retokenizes_and_excludes_truncated_original
 
         def parse(self, _task, texts):
             return [
-                Literal(facts=(True,), recommendation=0, stances=(1,))
-                for _ in texts
+                Literal(facts=(True,), recommendation=0, stances=(1,)) for _ in texts
             ]
 
-    def fake_verify(*_args, **_kwargs):
-        nonlocal verify_called
-        verify_called = True
+    def fake_validate(*_args, **_kwargs):
+        nonlocal validate_called
+        validate_called = True
 
-    def fake_paraphrase(_backend, _task, originals, *_args, condition="fluent", **_kwargs):
+    def fake_paraphrase(
+        _backend, _task, originals, *_args, condition="fluent", **_kwargs
+    ):
         # Return identical text for fluent (despite disjoint raw token_ids) and different
         # text for flat so mismatched-mode Jaccard divergence is verified in decoder space.
         return [
@@ -362,7 +362,7 @@ def test_paraphrase_mismatched_model_retokenizes_and_excludes_truncated_original
 
     monkeypatch.setattr(paraphrase_exp, "VLLMBackend", FakeBackend)
     monkeypatch.setattr(paraphrase_exp, "LiteralParser", FakeParser)
-    monkeypatch.setattr(paraphrase_exp, "verify_prompts", fake_verify)
+    monkeypatch.setattr(paraphrase_exp, "validate_prompts", fake_validate)
     monkeypatch.setattr(paraphrase_exp, "paraphrase", fake_paraphrase)
     monkeypatch.setattr(
         paraphrase_exp.HydraConfig,
@@ -389,7 +389,7 @@ def test_paraphrase_mismatched_model_retokenizes_and_excludes_truncated_original
 
     paraphrase_exp.main.__wrapped__(cfg)
 
-    assert not verify_called
+    assert not validate_called
     # Original message 0 ("ok", stop) was retokenized with EOS=777, not raw (901, 902).
     assert [ord("o"), ord("k"), 777] in seen_spans
     assert [901, 902] not in seen_spans
@@ -418,7 +418,9 @@ def test_temperature_scaling_guards_empty_and_single_sample_inputs():
     assert not is_temperature_scalable(np.empty((0, 4)))
     assert not is_temperature_scalable(np.empty((0, 0)))
     assert not is_temperature_scalable(np.array([0.0, -1.0]))
-    assert not is_temperature_scalable(np.array([[0.0, -1.0, -2.0, -3.0]]))  # < 2 samples
+    assert not is_temperature_scalable(
+        np.array([[0.0, -1.0, -2.0, -3.0]])
+    )  # < 2 samples
     assert not is_temperature_scalable(np.array([[0.0], [-1.0]]))  # < 2 hypotheses
     assert not is_temperature_scalable(np.zeros((4, 4)))
     assert not is_temperature_scalable(np.array([[0.0, np.nan], [0.0, -1.0]]))
@@ -471,7 +473,9 @@ def test_audit_paraphrase_warns_and_skips_when_zero_kept(tmp_path: Path, monkeyp
     diag.audit_paraphrase(path, {0: _uniform_prior(3)})
 
     output = buf.export_text()
-    assert "skipping Paraphrase (kept == True (literal-preserving)): 0 messages" in output
+    assert (
+        "skipping Paraphrase (kept == True (literal-preserving)): 0 messages" in output
+    )
     assert "Paraphrase (all messages (unfiltered))" in output
 
 
@@ -558,7 +562,9 @@ def test_priors_match_handles_different_hypothesis_counts_without_broadcast_erro
     assert priors_match([p4])
     assert priors_match([p4, p4.copy()])
     assert not priors_match([p4, p6])
-    assert not priors_match([p4, np.array([np.log(0.7), np.log(0.1), np.log(0.1), np.log(0.1)])])
+    assert not priors_match(
+        [p4, np.array([np.log(0.7), np.log(0.1), np.log(0.1), np.log(0.1)])]
+    )
 
 
 def test_diagnose_calibration_rejects_mismatched_prior_shapes_cleanly(tmp_path: Path):
@@ -612,7 +618,9 @@ def test_score_receiver_bits_uses_alive_lengths_for_bits_per_token():
     )
     lengths = np.array([10, 10, 100])
 
-    bits, ruled_out, bpt = measure_exp.score_receiver_bits(scores, truth, prior, lengths)
+    bits, ruled_out, bpt = measure_exp.score_receiver_bits(
+        scores, truth, prior, lengths
+    )
     assert bits == pytest.approx(2.0, abs=1e-6)
     assert ruled_out == pytest.approx(1.0 / 3.0)
     # Must divide by mean(lengths[alive]) = 10.0, NOT mean(lengths) = 40.0.

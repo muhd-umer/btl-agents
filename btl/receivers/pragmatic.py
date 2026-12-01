@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 from scipy.optimize import minimize
@@ -16,8 +19,9 @@ from btl.receivers.parse import (
     Parser,
     private_facts,
 )
-from btl.seeding import derive_seed
-from btl.types import Generation, Task
+from btl.records import load_draws, save_draws
+from btl.seeding import derive_seed, prompt_hash
+from btl.types import Draw, Generation, Task
 
 
 @dataclass(frozen=True)
@@ -241,6 +245,55 @@ def encode(
     return facts, recommendation, stance
 
 
+def fit_draws_path(directory: Path, task: Task, transcript: Sequence[str]) -> Path:
+    """Where one (task, transcript) pair's sender draws are stored.
+
+    Args:
+        directory: the store root
+        task: the instance
+        transcript: the dialogue the sender conditioned on
+
+    Returns:
+        The parquet path for that pair
+    """
+    stem = hashlib.blake2b(
+        repr((task.digest, tuple(transcript))).encode(), digest_size=8
+    ).hexdigest()
+    return directory / f"{stem}.parquet"
+
+
+def validate_fit_draws(directory: Path, model: str, max_tokens: int, seed: int) -> None:
+    """Confirm a draw store was written under the sampling conditions about to reuse it.
+
+    Draws are only interchangeable with freshly generated ones when the sender weights, the
+    length cap and the run seed all match, and none of those are recoverable from the draws
+    themselves. The prompt hash cannot stand in: two sizes of one model family share a
+    tokenizer and so render identical prompts. The conditions are therefore recorded on first
+    use and checked on every later one
+
+    Args:
+        directory: the store root, created if absent
+        model: the sender model the draws were generated from
+        max_tokens: the generation length cap
+        seed: the run seed per-draw seeds are derived from
+
+    Raises:
+        ValueError: if the store was written under different conditions
+    """
+    conditions = {"model": model, "max_tokens": max_tokens, "seed": seed}
+    directory.mkdir(parents=True, exist_ok=True)
+    stamp = directory / "conditions.json"
+    if not stamp.exists():
+        stamp.write_text(json.dumps(conditions, indent=2))
+        return
+    existing = json.loads(stamp.read_text())
+    if existing != conditions:
+        raise ValueError(
+            f"{stamp} records {existing}, but this run uses {conditions}; point "
+            f"pragmatic.fit_draws_dir at a fresh directory rather than mixing draws"
+        )
+
+
 class PragmaticLiteral:
     """O = p(l | h, w) for the literal content l = L(m), estimated by sampling the sender."""
 
@@ -255,6 +308,7 @@ class PragmaticLiteral:
         smoothing: float = 0.5,
         seed: int = 0,
         calibrate: bool = True,
+        fit_draws_dir: Path | None = None,
     ) -> None:
         self.backend = backend
         self.parser = parser
@@ -263,7 +317,68 @@ class PragmaticLiteral:
         self.smoothing = smoothing
         self.seed = seed
         self.calibrate = calibrate
+        self.fit_draws_dir = fit_draws_dir
         self._cache: dict[tuple[str, tuple[str, ...]], LiteralModel] = {}
+
+    def fit_draws(self, task: Task, transcript: Sequence[str]) -> list[Draw]:
+        """Draw `samples` messages from every hypothesis, reusing any already saved to disk.
+
+        Seeds are derived from the draw index alone, so the first n of a larger saved set are
+        exactly what a fresh n-sample fit would have produced. A store written at 64 therefore
+        serves 16 and 32 as prefixes, and extending it regenerates only the new indices
+
+        Args:
+            task: the instance
+            transcript: the dialogue so far, which the sender conditions on
+
+        Returns:
+            One Draw per (hypothesis, draw index), hypothesis-major and in draw order
+        """
+        hypotheses = len(task.hypotheses)
+        path = None
+        saved: dict[tuple[int, int], Draw] = {}
+        if self.fit_draws_dir is not None:
+            path = fit_draws_path(self.fit_draws_dir, task, transcript)
+            if path.exists():
+                saved = {(d.hypothesis, d.index): d for d in load_draws(path)}
+
+        wanted = [(h, draw) for h in range(hypotheses) for draw in range(self.samples)]
+        missing = [slot for slot in wanted if slot not in saved]
+        if missing:
+            tokenizer = self.backend.tokenizer()
+            prefixes = {
+                h: sender_prefix_ids(
+                    tokenizer, task, task.hypothesis_text(h), transcript
+                )
+                for h in sorted({h for h, _ in missing})
+            }
+            seeds = [
+                derive_seed(
+                    self.seed, "pragmatic", task.digest, tuple(transcript), h, draw
+                )
+                for h, draw in missing
+            ]
+            fresh = self.backend.generate(
+                [prefixes[h] for h, _ in missing],
+                max_tokens=self.max_tokens,
+                seeds=seeds,
+            )
+            for (h, draw), seed, generation in zip(missing, seeds, fresh):
+                saved[(h, draw)] = Draw(
+                    task=-1,
+                    kind="fit",
+                    index=draw,
+                    speaker=-1,
+                    hypothesis=h,
+                    seed=seed,
+                    prompt_hash=prompt_hash(prefixes[h]),
+                    generation=generation,
+                )
+            if path is not None:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                save_draws(path, [saved[slot] for slot in sorted(saved)])
+
+        return [saved[slot] for slot in wanted]
 
     def model(self, task: Task, transcript: Sequence[str]) -> LiteralModel:
         """Fit q(l | h, w) by drawing `samples` messages from every hypothesis.
@@ -279,22 +394,7 @@ class PragmaticLiteral:
         if key in self._cache:
             return self._cache[key]
 
-        tokenizer = self.backend.tokenizer()
-        hypotheses = len(task.hypotheses)
-        prompts, seeds = [], []
-        for h in range(hypotheses):
-            prefix = sender_prefix_ids(
-                tokenizer, task, task.hypothesis_text(h), transcript
-            )
-            for draw in range(self.samples):
-                prompts.append(prefix)
-                seeds.append(
-                    derive_seed(
-                        self.seed, "pragmatic", task.digest, tuple(transcript), h, draw
-                    )
-                )
-
-        drafts = self.backend.generate(prompts, max_tokens=self.max_tokens, seeds=seeds)
+        drafts = [d.generation for d in self.fit_draws(task, transcript)]
         stated, recommendation, stance = encode(
             self.parser.parse(task, [draft.text for draft in drafts]), task
         )

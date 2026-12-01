@@ -9,7 +9,7 @@ from hydra.core.hydra_config import HydraConfig
 from omegaconf import DictConfig, OmegaConf
 
 from btl.controls import batch_invariance_err
-from btl.env.dialogue import draws_to_utterances, verify_prompts
+from btl.env.dialogue import draws_to_utterances, validate_prompts
 from btl.inference.beliefs import dialogue_log_likelihoods, posteriors_from_likelihoods
 from btl.inference.posterior import DegeneratePosterior, decisions
 from btl.lm.backend import VLLMBackend
@@ -26,7 +26,7 @@ from btl.metrics.information import (
 from btl.receivers.exact import ExactDecoder, retokenize_span
 from btl.receivers.parse import LiteralParser
 from btl.receivers.naive import NaiveLiteral
-from btl.receivers.pragmatic import PragmaticLiteral
+from btl.receivers.pragmatic import PragmaticLiteral, validate_fit_draws
 from btl.records import (
     load_draws,
     load_tasks,
@@ -125,9 +125,7 @@ def compute_task_gains(
     except ZeroDivisionError:
         matched_exact_bits = None
 
-    pragmatic_gain = (
-        None if matched_literal is None else matched_literal - naive_bits
-    )
+    pragmatic_gain = None if matched_literal is None else matched_literal - naive_bits
     matched_form_gain = (
         None
         if matched_exact_bits is None or matched_literal is None
@@ -169,6 +167,18 @@ def build_receivers(
     cfg: DictConfig, backend: VLLMBackend, retokenize_exact: bool = False
 ) -> dict:
     parser = LiteralParser(backend, threshold=cfg.parser.threshold)
+    fit_draws_dir = (
+        None
+        if cfg.pragmatic.fit_draws_dir is None
+        else Path(cfg.pragmatic.fit_draws_dir)
+    )
+    if fit_draws_dir is not None:
+        validate_fit_draws(
+            fit_draws_dir,
+            model=cfg.engine.model,
+            max_tokens=cfg.dialogue.max_tokens,
+            seed=cfg.seed,
+        )
     available = {
         "naive_literal": lambda: NaiveLiteral(parser),
         "exact_decoder": lambda: ExactDecoder(backend, retokenize=retokenize_exact),
@@ -180,6 +190,7 @@ def build_receivers(
             smoothing=cfg.pragmatic.smoothing,
             seed=cfg.seed,
             calibrate=cfg.pragmatic.calibrate,
+            fit_draws_dir=fit_draws_dir,
         ),
     }
     unknown = set(cfg.receivers) - set(available)
@@ -253,7 +264,7 @@ def main(cfg: DictConfig) -> None:
     for index, task in enumerate(tasks):
         mine = [d for d in draws if d.task == index]
         if not mismatched:
-            verify_prompts(backend.tokenizer(), task, mine)
+            validate_prompts(backend.tokenizer(), task, mine)
         utterances = draws_to_utterances(mine)
         samples = sorted(
             (d for d in mine if d.kind == "estimator"), key=lambda d: d.index

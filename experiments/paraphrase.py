@@ -9,7 +9,7 @@ import numpy as np
 from hydra.core.hydra_config import HydraConfig
 from omegaconf import DictConfig, OmegaConf
 
-from btl.env.dialogue import verify_prompts
+from btl.env.dialogue import validate_prompts
 from btl.lm.backend import VLLMBackend
 from btl.metrics.information import (
     entropy_vs_log_loss,
@@ -84,7 +84,7 @@ def main(cfg: DictConfig) -> None:
     for index, task in enumerate(tasks):
         mine = [d for d in draws if d.task == index]
         if not mismatched:
-            verify_prompts(backend.tokenizer(), task, mine)
+            validate_prompts(backend.tokenizer(), task, mine)
         samples = sorted(
             (d for d in mine if d.kind == "estimator"), key=lambda d: d.index
         )
@@ -129,9 +129,7 @@ def main(cfg: DictConfig) -> None:
             conditions[name] = {
                 "rewrites": rewrites,
                 "kept": literal_agreement(before, after)["all"]
-                & np.array(
-                    [r.finish_reason != "length" for r in rewrites], dtype=bool
-                ),
+                & np.array([r.finish_reason != "length" for r in rewrites], dtype=bool),
                 "scores": decoder.log_likelihoods(task, rewrites, ()),
                 "divergence": np.array(
                     [
@@ -200,7 +198,9 @@ def main(cfg: DictConfig) -> None:
                         for name in conditions
                     },
                     **{
-                        f"{name}_log_likelihoods": conditions[name]["scores"][row].tolist()
+                        f"{name}_log_likelihoods": conditions[name]["scores"][
+                            row
+                        ].tolist()
                         for name in conditions
                     },
                     **{
@@ -238,9 +238,7 @@ def main(cfg: DictConfig) -> None:
     def pooled(key: str) -> float | None:
         if total == 0:
             return None
-        return (
-            sum(row[key] * row["kept"] for row in summary if row["kept"] > 0) / total
-        )
+        return sum(row[key] * row["kept"] for row in summary if row["kept"] > 0) / total
 
     def summarize_subset(subset_rows: list[dict], log_prior: np.ndarray) -> dict:
         task_ids = np.array([r["task"] for r in subset_rows], dtype=int)

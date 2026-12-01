@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from btl.controls import replay_err
-from btl.env.dialogue import draw_estimator_samples, run_dialogue, verify_prompts
+from btl.env.dialogue import draw_estimator_samples, run_dialogue, validate_prompts
 
 pytestmark = pytest.mark.gpu
 
@@ -42,7 +42,7 @@ def test_saved_prompts_still_render_identically(backend, task):
         samples=2,
         max_tokens=16,
     )
-    verify_prompts(backend.tokenizer(), task, draws)
+    validate_prompts(backend.tokenizer(), task, draws)
 
 
 def test_a_changed_scene_is_detected(backend, task):
@@ -62,4 +62,4 @@ def test_a_changed_scene_is_detected(backend, task):
         ),
     )
     with pytest.raises(RuntimeError, match="changed between sampling and scoring"):
-        verify_prompts(backend.tokenizer(), edited, draws)
+        validate_prompts(backend.tokenizer(), edited, draws)

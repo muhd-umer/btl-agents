@@ -163,7 +163,7 @@ def draw_contexts(
     ]
 
 
-def verify_prompts(
+def validate_prompts(
     tokenizer,
     task: Task,
     draws: Sequence[Draw],
