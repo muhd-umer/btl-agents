@@ -40,6 +40,7 @@ class LiteralParser:
     def __init__(self, backend: LMBackend, threshold: float = 0.0) -> None:
         self.backend = backend
         self.threshold = threshold
+        self._cache: dict[tuple[str, float, str], Literal] = {}
 
     def _prefix(self, prompt: str) -> list[int]:
         return self.backend.tokenizer().apply_chat_template(
@@ -103,6 +104,20 @@ class LiteralParser:
     def parse(self, task: Task, messages: Sequence[str]) -> list[Literal]:
         if not messages:
             return []
+        keys = [
+            (task.digest, float(self.threshold), message.strip())
+            for message in messages
+        ]
+        missing_keys: list[tuple[str, float, str]] = []
+        seen_missing: set[tuple[str, float, str]] = set()
+        for key in keys:
+            if key not in self._cache and key not in seen_missing:
+                seen_missing.add(key)
+                missing_keys.append(key)
+
+        if not missing_keys:
+            return [self._cache[key] for key in keys]
+
         tokenizer = self.backend.tokenizer()
         pool = private_facts(task)
         encode = lambda text: tokenizer.encode(
@@ -118,8 +133,7 @@ class LiteralParser:
         ]
 
         prefixes, spans = [], []
-        for message in messages:
-            body = message.strip()
+        for _, _, body in missing_keys:
             for fact in pool:
                 prefix = self._prefix(
                     FACT_QUESTION.format(
@@ -160,8 +174,7 @@ class LiteralParser:
             + len(answers)
             + task.num_options * len(STANCES) * 2
         )
-        parsed = []
-        for index in range(len(messages)):
+        for index, key in enumerate(missing_keys):
             block = scores[index * per_message : (index + 1) * per_message]
             cut = len(pool) * len(VERDICTS)
             facts = np.asarray(block[:cut]).reshape(len(pool), len(VERDICTS))
@@ -172,19 +185,17 @@ class LiteralParser:
             stance_scores = np.logaddexp(
                 raw_stance_scores[:, :, 0], raw_stance_scores[:, :, 1]
             )
-            parsed.append(
-                validate(
-                    Literal(
-                        facts=tuple(
-                            bool(v)
-                            for v in (facts[:, 0] - facts[:, 1] > self.threshold)
-                        ),
-                        recommendation=(
-                            NO_RECOMMENDATION if choice == task.num_options else choice
-                        ),
-                        stances=tuple(int(s) for s in stance_scores.argmax(axis=1)),
+            self._cache[key] = validate(
+                Literal(
+                    facts=tuple(
+                        bool(v)
+                        for v in (facts[:, 0] - facts[:, 1] > self.threshold)
                     ),
-                    task,
-                )
+                    recommendation=(
+                        NO_RECOMMENDATION if choice == task.num_options else choice
+                    ),
+                    stances=tuple(int(s) for s in stance_scores.argmax(axis=1)),
+                ),
+                task,
             )
-        return parsed
+        return [self._cache[key] for key in keys]

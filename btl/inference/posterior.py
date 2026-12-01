@@ -98,3 +98,53 @@ def decisions(task: Task, posteriors: dict[int, np.ndarray]) -> list[int]:
     return [
         decide(task, listener, posteriors)[0] for listener in range(task.num_agents)
     ]
+
+
+def decisions_with_probs(
+    task: Task, posteriors: dict[int, np.ndarray]
+) -> tuple[list[int], list[np.ndarray]]:
+    """Return each listener's Bayes-optimal choice and full posterior mass over options."""
+    chosen: list[int] = []
+    masses: list[np.ndarray] = []
+    for listener in range(task.num_agents):
+        option, mass = decide(task, listener, posteriors)
+        chosen.append(option)
+        masses.append(mass)
+    return chosen, masses
+
+
+def true_option_scores(task: Task) -> np.ndarray:
+    """Pooled ground-truth score for each option under the shared facts and all briefings."""
+    pooled = task.shared_mask()
+    for briefing in task.briefings:
+        pooled[list(task.hypotheses[briefing])] = True
+    return task.option_scores(pooled)
+
+
+def decision_regret(task: Task, option: int) -> float:
+    """Score lost relative to the true best option under the pooled ground-truth facts."""
+    scores = true_option_scores(task)
+    return float(scores[task.best_option] - scores[option])
+
+
+def team_decision_metrics(
+    task: Task, chosen: list[int], option_probs: list[np.ndarray]
+) -> dict[str, float | bool]:
+    """Summarize individual and team-level decision quality for one task."""
+    if len(chosen) != task.num_agents or len(option_probs) != task.num_agents:
+        raise ValueError(
+            f"expected {task.num_agents} decisions and option distributions, "
+            f"got {len(chosen)} and {len(option_probs)}"
+        )
+    scores = true_option_scores(task)
+    best = task.best_option
+    hits = [option == best for option in chosen]
+    regrets = [float(scores[best] - scores[option]) for option in chosen]
+    p_best = [float(mass[best]) for mass in option_probs]
+    return {
+        "accuracy": float(np.mean(hits)),
+        "unanimous_correct": bool(all(hits)),
+        "majority_correct": bool(sum(hits) > task.num_agents / 2),
+        "mean_p_best": float(np.mean(p_best)),
+        "mean_regret": float(np.mean(regrets)),
+    }

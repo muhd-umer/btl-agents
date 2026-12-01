@@ -259,6 +259,39 @@ def test_empty_messages_short_circuit_literal_parser(task):
     assert margins.dtype == float
 
 
+def test_parse_caches_across_calls_deduplicates_within_batch_and_keys_by_task_and_threshold():
+    task_a = generate_task(np.random.default_rng(101))
+    task_b = generate_task(np.random.default_rng(102))
+    backend = StubBackend(
+        lambda _prompt, candidate: -0.2 if candidate == "Yes" else -1.0
+    )
+    parser = LiteralParser(backend, threshold=0.0)
+
+    first_batch = parser.parse(task_a, ["Hello world", "  Hello world\n", "Second note"])
+    assert first_batch[0] == first_batch[1]
+    per_message = (
+        len(private_facts(task_a)) * len(VERDICTS)
+        + (task_a.num_options + 1)
+        + task_a.num_options * len(STANCES) * 2
+    )
+    assert len(backend.scored) == 2 * per_message
+
+    before_repeat = len(backend.scored)
+    repeat_batch = parser.parse(task_a, ["Second note", "Hello world"])
+    assert repeat_batch == [first_batch[2], first_batch[0]]
+    assert len(backend.scored) == before_repeat
+
+    parser.parse(task_b, ["Hello world"])
+    assert len(backend.scored) == before_repeat + per_message
+
+    before_thresh = len(backend.scored)
+    parser.threshold = 5.0
+    strict = parser.parse(task_a, ["Hello world"])[0]
+    assert len(backend.scored) == before_thresh + per_message
+    assert not any(strict.facts)
+    assert all(first_batch[0].facts)
+
+
 def _load_label_parser_module():
     script_path = Path(__file__).resolve().parents[2] / "scripts" / "label_parser.py"
     spec = importlib.util.spec_from_file_location("label_parser_script", script_path)

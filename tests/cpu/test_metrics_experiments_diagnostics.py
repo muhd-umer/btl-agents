@@ -633,3 +633,221 @@ def test_score_receiver_bits_uses_alive_lengths_for_bits_per_token():
         1.0,
         None,
     )
+
+
+def test_measure_logs_team_decision_metrics_option_probs_regret_and_dialogue_likelihoods(
+    tmp_path: Path, monkeypatch
+):
+    source = tmp_path / "sample"
+    output = tmp_path / "measure"
+    source.mkdir()
+    output.mkdir()
+
+    rng = np.random.default_rng(11)
+    tasks = [generate_task(rng), generate_task(rng)]
+    save_tasks(source / "tasks.json", tasks)
+    save_metadata(source / "metadata.json", {"model": "test-model"})
+
+    draws: list[Draw] = []
+    for t_idx, task in enumerate(tasks):
+        for speaker in range(task.num_agents):
+            draws.append(
+                Draw(
+                    task=t_idx,
+                    kind="dialogue",
+                    index=speaker,
+                    speaker=speaker,
+                    hypothesis=task.briefings[speaker],
+                    seed=speaker,
+                    prompt_hash="h",
+                    generation=Generation(
+                        token_ids=(1, 2, 3),
+                        text=f"h={task.briefings[speaker]}",
+                        finish_reason="stop",
+                        cumulative_logprob=-1.0,
+                    ),
+                )
+            )
+        for sample_idx in range(4):
+            h = sample_idx % len(task.hypotheses)
+            draws.append(
+                Draw(
+                    task=t_idx,
+                    kind="estimator",
+                    index=sample_idx,
+                    speaker=-1,
+                    hypothesis=h,
+                    seed=sample_idx,
+                    prompt_hash="h",
+                    generation=Generation(
+                        token_ids=(4, 5),
+                        text=f"h={h}",
+                        finish_reason="stop",
+                        cumulative_logprob=-1.0,
+                    ),
+                )
+            )
+    save_draws(source / "draws.parquet", draws)
+
+    class _OracleReceiver:
+        name = "exact_decoder"
+
+        def log_likelihoods(self, task, messages, _transcript):
+            ll = np.full((len(messages), len(task.hypotheses)), -50.0, dtype=float)
+            for row, msg in enumerate(messages):
+                true_h = int(msg.text.split("=")[1])
+                ll[row, true_h] = 0.0
+            return ll
+
+    class _CollapsingOnTask1Receiver:
+        name = "naive_literal"
+
+        def log_likelihoods(self, task, messages, _transcript):
+            if task.digest == tasks[1].digest and len(messages) == 1:
+                return np.full((1, len(task.hypotheses)), -np.inf, dtype=float)
+            ll = np.full((len(messages), len(task.hypotheses)), -np.inf, dtype=float)
+            for row, msg in enumerate(messages):
+                true_h = int(msg.text.split("=")[1])
+                ll[row, true_h] = 0.0
+            return ll
+
+    class _FakeBackend:
+        def __init__(self, **_kwargs):
+            pass
+
+        def tokenizer(self):
+            return object()
+
+    monkeypatch.setattr(measure_exp, "VLLMBackend", _FakeBackend)
+    monkeypatch.setattr(
+        measure_exp,
+        "build_receivers",
+        lambda *_args, **_kwargs: {
+            "naive_literal": _CollapsingOnTask1Receiver(),
+            "exact_decoder": _OracleReceiver(),
+        },
+    )
+    monkeypatch.setattr(
+        measure_exp,
+        "batch_invariance_err",
+        lambda *_args, **_kwargs: {
+            "repeat_err": 0.0,
+            "repeat_rel_err": 0.0,
+            "single_err": 0.0,
+            "single_rel_err": 0.0,
+        },
+    )
+    monkeypatch.setattr(measure_exp, "validate_prompts", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        measure_exp.HydraConfig,
+        "get",
+        lambda: SimpleNamespace(runtime=SimpleNamespace(output_dir=str(output))),
+    )
+
+    cfg = OmegaConf.create(
+        {
+            "draws_dir": str(source),
+            "seed": 0,
+            "receivers": ["naive_literal", "exact_decoder"],
+            "engine": {
+                "model": "test-model",
+                "max_model_len": 1024,
+                "gpu_memory_utilization": 0.9,
+                "enforce_eager": True,
+                "batch_invariant": False,
+            },
+            "parser": {"threshold": -8.25},
+            "dialogue": {"max_tokens": 64, "budget": None},
+            "pragmatic": {
+                "samples": 2,
+                "smoothing": 0.5,
+                "calibrate": True,
+                "fit_draws_dir": None,
+            },
+        }
+    )
+
+    measure_exp.main.__wrapped__(cfg)
+
+    dec_df = pl.read_parquet(output / "decisions.parquet")
+    assert {
+        "option_probs",
+        "p_best_option",
+        "regret",
+        "calibrated_option_probs",
+        "calibrated_p_best_option",
+        "calibrated_regret",
+    } <= set(dec_df.columns)
+    exact_dec = dec_df.filter(pl.col("receiver") == "exact_decoder")
+    assert exact_dec.height == 6
+    assert exact_dec["correct"].all()
+    assert exact_dec["p_best_option"].min() == pytest.approx(1.0)
+    assert exact_dec["regret"].max() == pytest.approx(0.0)
+    assert all(len(probs) == tasks[0].num_options for probs in exact_dec["option_probs"])
+
+    dlg_ll_df = pl.read_parquet(output / "dialogue_likelihoods.parquet")
+    assert {
+        "task",
+        "turn",
+        "speaker",
+        "receiver",
+        "hypothesis",
+        "tokens",
+        "log_likelihoods",
+    } <= set(dlg_ll_df.columns)
+    assert dlg_ll_df.height == 12
+    exact_dlg_t0 = dlg_ll_df.filter(
+        (pl.col("receiver") == "exact_decoder") & (pl.col("task") == 0)
+    ).sort("turn")
+    assert exact_dlg_t0["turn"].to_list() == [0, 1, 2]
+    assert exact_dlg_t0["speaker"].to_list() == [0, 1, 2]
+    assert exact_dlg_t0["hypothesis"].to_list() == list(tasks[0].briefings)
+    assert exact_dlg_t0["tokens"].to_list() == [3, 3, 3]
+    for row in exact_dlg_t0.iter_rows(named=True):
+        ll = np.asarray(row["log_likelihoods"])
+        assert ll.shape == (len(tasks[0].hypotheses),)
+        assert int(np.argmax(ll)) == row["hypothesis"]
+
+    sum_df = pl.read_parquet(output / "summary.parquet")
+    assert {
+        "unanimous_correct",
+        "majority_correct",
+        "mean_p_best",
+        "mean_regret",
+        "calibrated_unanimous_correct",
+        "calibrated_majority_correct",
+        "calibrated_mean_p_best",
+        "calibrated_mean_regret",
+    } <= set(sum_df.columns)
+    prior_sum = sum_df.filter(pl.col("receiver") == "prior_only")
+    assert prior_sum["accuracy"].max() == pytest.approx(0.0)
+    assert prior_sum["mean_regret"].min() > 0.0
+
+    naive_t1 = sum_df.filter(
+        (pl.col("receiver") == "naive_literal") & (pl.col("task") == 1)
+    )
+    assert naive_t1["posterior_collapsed"][0] is True
+    assert naive_t1["unanimous_correct"][0] is None
+    assert naive_t1["mean_regret"][0] is None
+
+    meta = json.loads((output / "metadata.json").read_text())
+    assert meta["prior_baseline"]["num_tasks"] == 2
+    assert meta["prior_baseline"]["accuracy"] == pytest.approx(0.0)
+    assert meta["prior_baseline"]["unanimous_accuracy"] == pytest.approx(0.0)
+    assert meta["prior_baseline"]["mean_regret"] > 0.0
+
+    exact_meta = meta["pooled_calibration"]["exact_decoder"]
+    assert exact_meta["num_tasks"] == 2
+    assert exact_meta["collapsed_tasks"] == 0
+    assert exact_meta["raw_unanimous_accuracy"] == pytest.approx(1.0)
+    assert exact_meta["raw_majority_accuracy"] == pytest.approx(1.0)
+    assert exact_meta["raw_mean_p_best"] == pytest.approx(1.0)
+    assert exact_meta["raw_mean_regret"] == pytest.approx(0.0)
+    assert exact_meta["calibrated_unanimous_accuracy"] == pytest.approx(1.0)
+    assert exact_meta["calibrated_majority_accuracy"] == pytest.approx(1.0)
+
+    naive_meta = meta["pooled_calibration"]["naive_literal"]
+    assert naive_meta["num_tasks"] == 2
+    assert naive_meta["collapsed_tasks"] == 1
+    assert naive_meta["raw_unanimous_accuracy"] == pytest.approx(1.0)
+    assert naive_meta["raw_mean_regret"] == pytest.approx(0.0)
