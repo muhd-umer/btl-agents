@@ -34,6 +34,7 @@ def run_dialogue(
     rounds: int,
     max_tokens: int,
     run_seed: int = 0,
+    budget: int | None = None,
 ) -> list[Draw]:
     """Agents broadcast in a fixed order, each conditioning on everything said before it.
 
@@ -44,6 +45,7 @@ def run_dialogue(
         rounds: number of rounds T
         max_tokens: per-message cap, the lever the token cost acts on
         run_seed: run-level seed mixed into every per-turn seed
+        budget: word cap instructed in the prompt, or None for the uncapped arm
 
     Returns:
         One draw per turn, in turn order
@@ -60,6 +62,7 @@ def run_dialogue(
                 task,
                 task.hypothesis_text(briefing),
                 transcript_lines(utterances),
+                budget=budget,
             )
             turn = len(utterances)
             seed = derive_seed(run_seed, "dialogue", task_index, turn)
@@ -91,6 +94,7 @@ def draw_estimator_samples(
     max_tokens: int,
     transcript: Sequence[str] = (),
     run_seed: int = 0,
+    budget: int | None = None,
 ) -> list[Draw]:
     """Draw h ~ p and m ~ pi_theta(. | h), the sample set the information estimates average over.
 
@@ -107,6 +111,7 @@ def draw_estimator_samples(
         max_tokens: per-message cap
         transcript: the history to condition the senders on
         run_seed: run-level seed mixed into every per-sample seed
+        budget: word cap instructed in the prompt, or None for the uncapped arm
 
     Returns:
         One draw per sample
@@ -116,7 +121,9 @@ def draw_estimator_samples(
         len(task.hypotheses), size=samples, replace=True, p=np.exp(task.log_prior)
     )
     prefixes = [
-        sender_prefix_ids(tokenizer, task, task.hypothesis_text(int(h)), transcript)
+        sender_prefix_ids(
+            tokenizer, task, task.hypothesis_text(int(h)), transcript, budget=budget
+        )
         for h in drawn
     ]
     seeds = [derive_seed(run_seed, "estimator", task_index, i) for i in range(samples)]
@@ -168,6 +175,7 @@ def validate_prompts(
     task: Task,
     draws: Sequence[Draw],
     estimator_transcript: Sequence[str] = (),
+    budget: int | None = None,
 ) -> None:
     """Confirm every saved message is about to be scored under the prompt it came from.
 
@@ -176,6 +184,7 @@ def validate_prompts(
         task: the instance the draws belong to
         draws: every draw of that task, dialogue and estimator alike
         estimator_transcript: transcript that estimator draws were conditioned on
+        budget: word cap the draws were generated under
 
     Raises:
         RuntimeError: if any draw's prompt no longer renders to the hash it was saved with
@@ -184,7 +193,11 @@ def validate_prompts(
         task, draws, estimator_transcript=estimator_transcript
     ):
         prefix = sender_prefix_ids(
-            tokenizer, task, task.hypothesis_text(draw.hypothesis), transcript
+            tokenizer,
+            task,
+            task.hypothesis_text(draw.hypothesis),
+            transcript,
+            budget=budget,
         )
         if prompt_hash(prefix) != draw.prompt_hash:
             raise RuntimeError(

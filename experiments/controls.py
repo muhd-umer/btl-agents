@@ -100,13 +100,13 @@ def main(cfg: DictConfig) -> None:
         batch_invariant=cfg.engine.batch_invariant,
         seed=cfg.seed,
     )
-    decoder = ExactDecoder(backend)
+    decoder = ExactDecoder(backend, budget=cfg.dialogue.budget)
 
     errors, scores, truths, priors = [], [], [], []
     for index, task in enumerate(tasks):
         mine = [d for d in draws if d.task == index]
-        validate_prompts(backend.tokenizer(), task, mine)
-        errors.append(replay_err(backend, task, mine))
+        validate_prompts(backend.tokenizer(), task, mine, budget=cfg.dialogue.budget)
+        errors.append(replay_err(backend, task, mine, budget=cfg.dialogue.budget))
 
         samples = sorted(
             (d for d in mine if d.kind == "estimator"), key=lambda d: d.index
@@ -135,7 +135,9 @@ def main(cfg: DictConfig) -> None:
     )
 
     first = [d for d in draws if d.task == 0 and d.kind == "estimator"][0]
-    invariance = batch_invariance_err(backend, tasks[0], first.generation.token_ids)
+    invariance = batch_invariance_err(
+        backend, tasks[0], first.generation.token_ids, budget=cfg.dialogue.budget
+    )
     log.info(
         "noise floor: repeat err %.3e rel %.3e | one call per hypothesis err %.3e rel %.3e",
         invariance["repeat_err"],

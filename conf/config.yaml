@@ -16,7 +16,7 @@ task:
   margin: 1.0
 
 parser:
-  threshold: -9.0
+  threshold: -8.25
 
 paraphrase:
   temperature: 0.0

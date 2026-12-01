@@ -262,7 +262,9 @@ def fit_draws_path(directory: Path, task: Task, transcript: Sequence[str]) -> Pa
     return directory / f"{stem}.parquet"
 
 
-def validate_fit_draws(directory: Path, model: str, max_tokens: int, seed: int) -> None:
+def validate_fit_draws(
+    directory: Path, model: str, max_tokens: int, seed: int, budget: int | None = None
+) -> None:
     """Confirm a draw store was written under the sampling conditions about to reuse it.
 
     Draws are only interchangeable with freshly generated ones when the sender weights, the
@@ -276,11 +278,17 @@ def validate_fit_draws(directory: Path, model: str, max_tokens: int, seed: int) 
         model: the sender model the draws were generated from
         max_tokens: the generation length cap
         seed: the run seed per-draw seeds are derived from
+        budget: the word cap instructed in the prompt, which changes the prompt itself
 
     Raises:
         ValueError: if the store was written under different conditions
     """
-    conditions = {"model": model, "max_tokens": max_tokens, "seed": seed}
+    conditions = {
+        "model": model,
+        "max_tokens": max_tokens,
+        "seed": seed,
+        "budget": budget,
+    }
     directory.mkdir(parents=True, exist_ok=True)
     stamp = directory / "conditions.json"
     if not stamp.exists():
@@ -309,6 +317,7 @@ class PragmaticLiteral:
         seed: int = 0,
         calibrate: bool = True,
         fit_draws_dir: Path | None = None,
+        budget: int | None = None,
     ) -> None:
         self.backend = backend
         self.parser = parser
@@ -318,6 +327,7 @@ class PragmaticLiteral:
         self.seed = seed
         self.calibrate = calibrate
         self.fit_draws_dir = fit_draws_dir
+        self.budget = budget
         self._cache: dict[tuple[str, tuple[str, ...]], LiteralModel] = {}
 
     def fit_draws(self, task: Task, transcript: Sequence[str]) -> list[Draw]:
@@ -348,7 +358,11 @@ class PragmaticLiteral:
             tokenizer = self.backend.tokenizer()
             prefixes = {
                 h: sender_prefix_ids(
-                    tokenizer, task, task.hypothesis_text(h), transcript
+                    tokenizer,
+                    task,
+                    task.hypothesis_text(h),
+                    transcript,
+                    budget=self.budget,
                 )
                 for h in sorted({h for h, _ in missing})
             }

@@ -54,6 +54,7 @@ def main(cfg: DictConfig) -> None:
             rounds=cfg.dialogue.rounds,
             max_tokens=cfg.dialogue.max_tokens,
             run_seed=cfg.seed,
+            budget=cfg.dialogue.budget,
         )
         draws += dialogue
         for line in transcript_lines(draws_to_utterances(dialogue)):
@@ -67,6 +68,7 @@ def main(cfg: DictConfig) -> None:
             samples=cfg.estimator.samples,
             max_tokens=cfg.dialogue.max_tokens,
             run_seed=cfg.seed,
+            budget=cfg.dialogue.budget,
         )
 
     save_tasks(output / "tasks.json", tasks)

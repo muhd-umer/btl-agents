@@ -178,10 +178,13 @@ def build_receivers(
             model=cfg.engine.model,
             max_tokens=cfg.dialogue.max_tokens,
             seed=cfg.seed,
+            budget=cfg.dialogue.budget,
         )
     available = {
         "naive_literal": lambda: NaiveLiteral(parser),
-        "exact_decoder": lambda: ExactDecoder(backend, retokenize=retokenize_exact),
+        "exact_decoder": lambda: ExactDecoder(
+            backend, retokenize=retokenize_exact, budget=cfg.dialogue.budget
+        ),
         "pragmatic_literal": lambda: PragmaticLiteral(
             backend,
             parser,
@@ -191,6 +194,7 @@ def build_receivers(
             seed=cfg.seed,
             calibrate=cfg.pragmatic.calibrate,
             fit_draws_dir=fit_draws_dir,
+            budget=cfg.dialogue.budget,
         ),
     }
     unknown = set(cfg.receivers) - set(available)
@@ -245,7 +249,9 @@ def main(cfg: DictConfig) -> None:
         if mismatched
         else probe.generation.token_ids
     )
-    noise_floor = batch_invariance_err(backend, tasks[probe.task], probe_span)
+    noise_floor = batch_invariance_err(
+        backend, tasks[probe.task], probe_span, budget=cfg.dialogue.budget
+    )
     log.info(
         "noise floor: repeat rel err %.3e nats, one call per hypothesis %.3e nats",
         noise_floor["repeat_rel_err"],
@@ -264,7 +270,9 @@ def main(cfg: DictConfig) -> None:
     for index, task in enumerate(tasks):
         mine = [d for d in draws if d.task == index]
         if not mismatched:
-            validate_prompts(backend.tokenizer(), task, mine)
+            validate_prompts(
+                backend.tokenizer(), task, mine, budget=cfg.dialogue.budget
+            )
         utterances = draws_to_utterances(mine)
         samples = sorted(
             (d for d in mine if d.kind == "estimator"), key=lambda d: d.index

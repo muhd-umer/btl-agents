@@ -42,9 +42,15 @@ class ExactDecoder:
 
     name = "exact_decoder"
 
-    def __init__(self, backend: LMBackend, retokenize: bool = False) -> None:
+    def __init__(
+        self,
+        backend: LMBackend,
+        retokenize: bool = False,
+        budget: int | None = None,
+    ) -> None:
         self.backend = backend
         self.retokenize = retokenize
+        self.budget = budget
 
     def _span_ids(self, tokenizer, message: Generation) -> list[int]:
         if not self.retokenize:
@@ -58,7 +64,9 @@ class ExactDecoder:
             return np.empty((0, len(task.hypotheses)), dtype=float)
         tokenizer = self.backend.tokenizer()
         per_hypothesis = [
-            sender_prefix_ids(tokenizer, task, task.hypothesis_text(h), transcript)
+            sender_prefix_ids(
+                tokenizer, task, task.hypothesis_text(h), transcript, budget=self.budget
+            )
             for h in range(len(task.hypotheses))
         ]
 

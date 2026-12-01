@@ -77,14 +77,16 @@ def main(cfg: DictConfig) -> None:
         batch_invariant=cfg.engine.batch_invariant,
         seed=cfg.seed,
     )
-    decoder = ExactDecoder(backend, retokenize=mismatched)
+    decoder = ExactDecoder(backend, retokenize=mismatched, budget=cfg.dialogue.budget)
     parser = LiteralParser(backend, threshold=cfg.parser.threshold)
 
     rows, summary = [], []
     for index, task in enumerate(tasks):
         mine = [d for d in draws if d.task == index]
         if not mismatched:
-            validate_prompts(backend.tokenizer(), task, mine)
+            validate_prompts(
+                backend.tokenizer(), task, mine, budget=cfg.dialogue.budget
+            )
         samples = sorted(
             (d for d in mine if d.kind == "estimator"), key=lambda d: d.index
         )

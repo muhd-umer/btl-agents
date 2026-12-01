@@ -382,7 +382,7 @@ def test_paraphrase_mismatched_model_retokenizes_and_excludes_truncated_original
                 "batch_invariant": False,
             },
             "parser": {"threshold": 0.5},
-            "dialogue": {"max_tokens": 64},
+            "dialogue": {"max_tokens": 64, "budget": None},
             "paraphrase": {"temperature": 0.0},
         }
     )

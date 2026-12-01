@@ -15,6 +15,7 @@ def replay_err(
     task: Task,
     draws: Sequence[Draw],
     estimator_transcript: Sequence[str] = (),
+    budget: int | None = None,
 ) -> np.ndarray:
     """Difference between a message's generation logprob and its score under the same prompt.
 
@@ -26,6 +27,7 @@ def replay_err(
         task: the instance the draws belong to
         draws: every draw of that task
         estimator_transcript: transcript that estimator draws were conditioned on
+        budget: word cap the draws were generated under
 
     Returns:
         One signed error in nats per draw, scored minus generated
@@ -34,7 +36,11 @@ def replay_err(
     contexts = draw_contexts(task, draws, estimator_transcript=estimator_transcript)
     prefixes = [
         sender_prefix_ids(
-            tokenizer, task, task.hypothesis_text(d.hypothesis), transcript
+            tokenizer,
+            task,
+            task.hypothesis_text(d.hypothesis),
+            transcript,
+            budget=budget,
         )
         for d, transcript in contexts
     ]
@@ -50,6 +56,7 @@ def batch_invariance_err(
     task: Task,
     span_ids: Sequence[int],
     transcript: Sequence[str] = (),
+    budget: int | None = None,
 ) -> dict[str, float]:
     """How much hypothesis scores move when only the batch they were scored in changes.
 
@@ -61,13 +68,16 @@ def batch_invariance_err(
         task: the instance
         span_ids: a message to score under every hypothesis
         transcript: the history to condition on
+        budget: word cap the message was generated under
 
     Returns:
         Absolute and relative error in nats, for a repeated call and for one call per hypothesis
     """
     tokenizer = backend.tokenizer()
     prefixes = [
-        sender_prefix_ids(tokenizer, task, task.hypothesis_text(h), transcript)
+        sender_prefix_ids(
+            tokenizer, task, task.hypothesis_text(h), transcript, budget=budget
+        )
         for h in range(len(task.hypotheses))
     ]
     spans = [list(span_ids)] * len(prefixes)

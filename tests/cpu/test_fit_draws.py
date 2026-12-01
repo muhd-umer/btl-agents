@@ -55,7 +55,7 @@ def test_the_first_n_of_a_larger_store_match_a_fresh_n_sample_run(
 ):
     monkeypatch.setattr(
         "btl.receivers.pragmatic.sender_prefix_ids",
-        lambda tokenizer, task, text, transcript: [0],
+        lambda tokenizer, task, text, transcript, budget=None: [0],
     )
     big_dir, small_dir = tmp_path / "big", tmp_path / "small"
     validate_fit_draws(big_dir, model="m", max_tokens=16, seed=0)
@@ -91,7 +91,7 @@ def test_extending_a_store_regenerates_only_the_new_indices(
 ):
     monkeypatch.setattr(
         "btl.receivers.pragmatic.sender_prefix_ids",
-        lambda tokenizer, task, text, transcript: [0],
+        lambda tokenizer, task, text, transcript, budget=None: [0],
     )
     store = tmp_path / "store"
     validate_fit_draws(store, model="m", max_tokens=16, seed=0)

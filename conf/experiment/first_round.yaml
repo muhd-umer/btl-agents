@@ -4,6 +4,7 @@ receivers: [naive_literal, pragmatic_literal, exact_decoder]
 dialogue:
   rounds: 1
   max_tokens: 160
+  budget: null
 
 estimator:
   samples: 32
