@@ -179,6 +179,7 @@ def build_receivers(
             samples=cfg.pragmatic.samples,
             smoothing=cfg.pragmatic.smoothing,
             seed=cfg.seed,
+            calibrate=cfg.pragmatic.calibrate,
         ),
     }
     unknown = set(cfg.receivers) - set(available)

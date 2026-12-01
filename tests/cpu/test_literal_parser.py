@@ -358,3 +358,56 @@ def test_label_parser_validate_labels_checks_digest_and_lengths():
     ]
     with pytest.raises(ValueError, match="stances"):
         lp.validate_labels(wrong_stances, tasks)
+
+
+def test_label_parser_threshold_selection_stays_at_the_label_ruled_out_floor():
+    lp = _load_label_parser_module()
+
+    # dropping to -4 catches a real fact 2 on message 0 and raises F1, but also invents fact 1
+    # on message 1, which that briefing does not contain and the labels do not state
+    truth = np.array([[True, True, True, False], [True, False, False, False]])
+    allowed = np.array([[True, True, True, False], [True, False, False, False]])
+    margins = np.array([[5.0, 5.0, -3.0, -20.0], [5.0, -3.0, -20.0, -20.0]])
+    grid = (-4.0, -2.0)
+
+    assert lp.ruled_out_rate(truth, allowed) == 0.0
+
+    unconstrained, unconstrained_scored = lp.select_threshold(
+        truth, margins, thresholds=grid
+    )
+    assert unconstrained == pytest.approx(-4.0)
+    assert lp.ruled_out_rate(margins > unconstrained, allowed) == pytest.approx(0.5)
+
+    chosen, scored = lp.select_threshold(
+        truth, margins, allowed=allowed, thresholds=grid
+    )
+    assert chosen == pytest.approx(-2.0)
+    assert scored["f1"] < unconstrained_scored["f1"]
+    assert lp.ruled_out_rate(margins > chosen, allowed) == 0.0
+
+
+def test_label_parser_threshold_selection_tolerates_hallucinations_the_labels_record():
+    lp = _load_label_parser_module()
+
+    # message 1 states a fact outside its own briefing, so the labels themselves rule it out;
+    # reading it correctly cannot be penalised, and the floor is 50% rather than zero
+    truth = np.array([[True, True, False], [True, True, False]])
+    allowed = np.array([[True, True, False], [True, False, False]])
+    margins = np.array([[5.0, 5.0, -20.0], [5.0, -3.0, -10.0]])
+
+    assert lp.ruled_out_rate(truth, allowed) == pytest.approx(0.5)
+    chosen, scored = lp.select_threshold(
+        truth, margins, allowed=allowed, thresholds=(-4.0, -2.0)
+    )
+    assert chosen == pytest.approx(-4.0)
+    assert scored["f1"] == pytest.approx(1.0)
+
+
+def test_label_parser_threshold_selection_raises_when_nothing_is_feasible():
+    lp = _load_label_parser_module()
+    truth = np.array([[True, False]])
+    allowed = np.array([[True, False]])
+    margins = np.array([[5.0, 5.0]])
+
+    with pytest.raises(ValueError, match="rules the true briefing out on more than"):
+        lp.select_threshold(truth, margins, allowed=allowed, thresholds=(-1.0, 0.0))
