@@ -176,7 +176,8 @@ class LiteralParser:
                 validate(
                     Literal(
                         facts=tuple(
-                            bool(v) for v in (facts[:, 0] - facts[:, 1] > self.threshold)
+                            bool(v)
+                            for v in (facts[:, 0] - facts[:, 1] > self.threshold)
                         ),
                         recommendation=(
                             NO_RECOMMENDATION if choice == task.num_options else choice

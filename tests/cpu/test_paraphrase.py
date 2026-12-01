@@ -174,6 +174,13 @@ def test_paraphrase_uses_greedy_temperature_by_default():
 
     task = generate_task(np.random.default_rng(0))
     backend = FakeBackend()
-    paraphrase(backend, task, [generation((1,))], max_tokens=64, prompt=FLAT_PROMPT, condition="flat")
+    paraphrase(
+        backend,
+        task,
+        [generation((1,))],
+        max_tokens=64,
+        prompt=FLAT_PROMPT,
+        condition="flat",
+    )
     assert len(backend.calls) == 1
     assert backend.calls[0][3] == 0.0

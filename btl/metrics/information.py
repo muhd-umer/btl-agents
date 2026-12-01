@@ -25,8 +25,7 @@ def priors_match(priors: Sequence[np.ndarray]) -> bool:
         return False
     first = np.asarray(priors[0])
     return all(
-        np.asarray(p).shape == first.shape and np.allclose(p, first)
-        for p in priors[1:]
+        np.asarray(p).shape == first.shape and np.allclose(p, first) for p in priors[1:]
     )
 
 
@@ -125,7 +124,9 @@ def gains(exact: float, literal: float, naive: float) -> dict[str, float]:
     return {"pragmatic_gain": literal - naive, "form_gain": exact - literal}
 
 
-def posterior_probabilities(log_scores: np.ndarray, log_prior: np.ndarray) -> np.ndarray:
+def posterior_probabilities(
+    log_scores: np.ndarray, log_prior: np.ndarray
+) -> np.ndarray:
     """Normalized posterior over hypotheses for each sample.
 
     Args:
@@ -182,7 +183,9 @@ def entropy_vs_log_loss(
     return float(np.mean(entropy)), float(np.mean(-log_truth) / NATS_PER_BIT)
 
 
-def reliability_diagram(probabilities: np.ndarray, outcomes: np.ndarray, bins: int = 10) -> dict:
+def reliability_diagram(
+    probabilities: np.ndarray, outcomes: np.ndarray, bins: int = 10
+) -> dict:
     """Predicted probability against observed frequency, bin by bin.
 
     A calibrated decoder lies on the diagonal: among the hypotheses it assigns probability p,
@@ -198,7 +201,9 @@ def reliability_diagram(probabilities: np.ndarray, outcomes: np.ndarray, bins: i
         Per-bin mean predicted probability, observed frequency and count, plus `ece`
     """
     if probabilities.shape != outcomes.shape:
-        raise ValueError(f"{probabilities.shape} probabilities but {outcomes.shape} outcomes")
+        raise ValueError(
+            f"{probabilities.shape} probabilities but {outcomes.shape} outcomes"
+        )
     if probabilities.size == 0:
         raise ValueError("probabilities must be non-empty")
     if bins < 1:
@@ -210,14 +215,23 @@ def reliability_diagram(probabilities: np.ndarray, outcomes: np.ndarray, bins: i
     for b in range(bins):
         mask = index == b
         counts.append(int(mask.sum()))
-        predicted.append(float(probabilities[mask].mean()) if mask.any() else float("nan"))
+        predicted.append(
+            float(probabilities[mask].mean()) if mask.any() else float("nan")
+        )
         observed.append(float(outcomes[mask].mean()) if mask.any() else float("nan"))
 
     counts_array = np.array(counts, dtype=float)
     gaps = np.abs(np.array(predicted) - np.array(observed))
     populated = counts_array > 0
-    error = float(np.sum(gaps[populated] * counts_array[populated]) / counts_array.sum())
-    return {"predicted": predicted, "observed": observed, "counts": counts, "ece": error}
+    error = float(
+        np.sum(gaps[populated] * counts_array[populated]) / counts_array.sum()
+    )
+    return {
+        "predicted": predicted,
+        "observed": observed,
+        "counts": counts,
+        "ece": error,
+    }
 
 
 def null_information(log_scores: np.ndarray, log_prior: np.ndarray) -> float:
@@ -245,7 +259,10 @@ def null_information(log_scores: np.ndarray, log_prior: np.ndarray) -> float:
 
 
 def permutation_information(
-    log_scores: np.ndarray, true_index: np.ndarray, log_prior: np.ndarray, rng: np.random.Generator
+    log_scores: np.ndarray,
+    true_index: np.ndarray,
+    log_prior: np.ndarray,
+    rng: np.random.Generator,
 ) -> Information:
     """G(q) recomputed after permuting which message belongs to which briefing.
 
@@ -343,7 +360,9 @@ def fit_inverse_temperature(
     lower, upper = -9.2, 2.3
     result = minimize_scalar(nll, bounds=(lower, upper), method="bounded")
     if not result.success:
-        raise RuntimeError(f"inverse-temperature fit did not converge: {result.message}")
+        raise RuntimeError(
+            f"inverse-temperature fit did not converge: {result.message}"
+        )
     if min(result.x - lower, upper - result.x) < 1e-3:
         log.warning(
             "inverse temperature pinned at the boundary, beta=%.3e; the scores are separable "

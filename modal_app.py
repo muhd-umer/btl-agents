@@ -150,9 +150,7 @@ def _build_commands(
 
     defaults: list[str] = []
     if run_name:
-        overridden = {
-            key for arg in extra if (key := _override_key(arg)) is not None
-        }
+        overridden = {key for arg in extra if (key := _override_key(arg)) is not None}
         if cmd in DRAW_CONSUMER_COMMANDS and "draws_dir" not in overridden:
             defaults.append(f"draws_dir=outputs/{run_name}/sample")
         if "hydra.run.dir" not in overridden:

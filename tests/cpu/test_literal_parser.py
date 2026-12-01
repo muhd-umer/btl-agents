@@ -226,7 +226,9 @@ def test_fact_threshold_controls_fact_flags_and_matches_fact_margins(task):
 
 
 def test_parse_returns_python_bools_json_serializable(task):
-    backend = StubBackend(lambda _prompt, candidate: -0.1 if candidate == "Yes" else -1.0)
+    backend = StubBackend(
+        lambda _prompt, candidate: -0.1 if candidate == "Yes" else -1.0
+    )
     parsed = LiteralParser(backend).parse(task, ["A message."])[0]
 
     assert all(type(flag) is bool for flag in parsed.facts)
@@ -246,7 +248,9 @@ def test_empty_messages_short_circuit_literal_parser(task):
             raise AssertionError("generate should not be called on empty messages")
 
         def generate_structured(self, *args, **kwargs):
-            raise AssertionError("generate_structured should not be called on empty messages")
+            raise AssertionError(
+                "generate_structured should not be called on empty messages"
+            )
 
     parser = LiteralParser(ExplodingBackend())
     assert parser.parse(task, []) == []

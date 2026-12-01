@@ -251,7 +251,9 @@ def test_hidden_profile_holds_ignores_task_briefings_for_alternative_briefings()
         briefings=(0, 1),
         best_option=2,
     )
-    assert not hidden_profile_holds(mismatched_best, mismatched_best.briefings, margin=1.0)
+    assert not hidden_profile_holds(
+        mismatched_best, mismatched_best.briefings, margin=1.0
+    )
 
 
 def test_draw_contexts_preserves_estimator_transcript():
@@ -260,10 +262,16 @@ def test_draw_contexts_preserves_estimator_transcript():
         token_ids=(1,), text="first turn", finish_reason="stop", cumulative_logprob=-0.5
     )
     gen1 = Generation(
-        token_ids=(2,), text="second turn", finish_reason="stop", cumulative_logprob=-0.5
+        token_ids=(2,),
+        text="second turn",
+        finish_reason="stop",
+        cumulative_logprob=-0.5,
     )
     gen_est = Generation(
-        token_ids=(3,), text="estimator msg", finish_reason="stop", cumulative_logprob=-0.5
+        token_ids=(3,),
+        text="estimator msg",
+        finish_reason="stop",
+        cumulative_logprob=-0.5,
     )
     draws = [
         Draw(
@@ -306,9 +314,7 @@ def test_draw_contexts_preserves_estimator_transcript():
     ]
 
     custom_transcript = ("Agent 1: prior context", "Agent 2: follow-up")
-    custom_contexts = draw_contexts(
-        task, draws, estimator_transcript=custom_transcript
-    )
+    custom_contexts = draw_contexts(task, draws, estimator_transcript=custom_transcript)
     assert [(d.kind, d.index, t) for d, t in custom_contexts] == [
         ("dialogue", 0, []),
         ("dialogue", 1, ["Agent 1: first turn"]),

@@ -21,5 +21,7 @@ def get_scene(name: str) -> Scene:
         KeyError: if no scene of that name is registered
     """
     if name not in SCENES:
-        raise KeyError(f"unknown scene {name!r}; registered scenes are {sorted(SCENES)}")
+        raise KeyError(
+            f"unknown scene {name!r}; registered scenes are {sorted(SCENES)}"
+        )
     return SCENES[name]

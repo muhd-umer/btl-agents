@@ -66,7 +66,9 @@ def test_vllm_backend_empty_batch_short_circuits_and_validates_lengths(monkeypat
     backend = _fake_vllm_backend()
 
     assert backend.generate([], max_tokens=16, seeds=[]) == []
-    assert backend.generate_structured([], max_tokens=16, schema={"type": "object"}) == []
+    assert (
+        backend.generate_structured([], max_tokens=16, schema={"type": "object"}) == []
+    )
     assert backend.score([], []) == []
 
     with pytest.raises(ValueError, match="0 prompts but 1 seeds"):
@@ -341,7 +343,10 @@ def test_modal_app_pipeline_and_resume_build_stage_commands(monkeypatch):
     )
     assert pipe_name == "exp2"
     assert len(pipeline_cmds) == 4
-    assert pipeline_cmds[0][-2:] == ["hydra.run.dir=outputs/exp2/sample", "engine.model=foo"]
+    assert pipeline_cmds[0][-2:] == [
+        "hydra.run.dir=outputs/exp2/sample",
+        "engine.model=foo",
+    ]
     assert pipeline_cmds[1][-3:] == [
         "draws_dir=outputs/exp2/sample",
         "hydra.run.dir=outputs/exp2/controls",

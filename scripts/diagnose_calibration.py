@@ -113,9 +113,7 @@ def summarize_block(
                 "beta_min": float(np.min(betas)),
                 "beta_max": float(np.max(betas)),
                 "cal_bits": cal_info.bits,
-                "cal_delta": (
-                    None if raw_bits is None else cal_info.bits - raw_bits
-                ),
+                "cal_delta": (None if raw_bits is None else cal_info.bits - raw_bits),
                 "cal_gap": cal_cal["gap"],
                 "cal_ece": cal_cal["ece"],
             }
@@ -180,7 +178,9 @@ def audit_measure(
     df = pl.read_parquet(path)
     prior_list = list(priors.values())
     if not priors_match(prior_list):
-        raise ValueError("tasks disagree on |H|; pooled LOTO calibration assumes equal |H|")
+        raise ValueError(
+            "tasks disagree on |H|; pooled LOTO calibration assumes equal |H|"
+        )
     log_prior = prior_list[0]
 
     receivers = df["receiver"].unique(maintain_order=True).to_list()
@@ -204,9 +204,7 @@ def audit_measure(
         prag_raw = by_name["pragmatic_literal"]["raw_bits"]
         prag_cal = by_name["pragmatic_literal"]["cal_bits"]
         naive_raw = (
-            by_name["naive_literal"]["raw_bits"]
-            if "naive_literal" in by_name
-            else None
+            by_name["naive_literal"]["raw_bits"] if "naive_literal" in by_name else None
         )
         raw_form = (
             None if exact_raw is None or prag_raw is None else exact_raw - prag_raw
@@ -280,7 +278,9 @@ def audit_paraphrase(path: Path, priors: dict[int, np.ndarray]) -> None:
     df = pl.read_parquet(path)
     prior_list = list(priors.values())
     if not priors_match(prior_list):
-        raise ValueError("tasks disagree on |H|; pooled LOTO calibration assumes equal |H|")
+        raise ValueError(
+            "tasks disagree on |H|; pooled LOTO calibration assumes equal |H|"
+        )
     log_prior = prior_list[0]
     max_bits = float(-log_prior[0] / NATS_PER_BIT)
     conditions = [
@@ -312,13 +312,27 @@ def audit_paraphrase(path: Path, priors: dict[int, np.ndarray]) -> None:
 
         render_table(f"Paraphrase ({subset_label})", records, max_bits)
         if {"original", "fluent", "flat"} <= by_name.keys():
-            flu_raw, flat_raw = by_name["fluent"]["raw_bits"], by_name["flat"]["raw_bits"]
+            flu_raw, flat_raw = (
+                by_name["fluent"]["raw_bits"],
+                by_name["flat"]["raw_bits"],
+            )
             orig_cal = by_name["original"]["cal_bits"]
-            flu_cal, flat_cal = by_name["fluent"]["cal_bits"], by_name["flat"]["cal_bits"]
-            raw_gap = None if flu_raw is None or flat_raw is None else flu_raw - flat_raw
-            cal_gap = None if flu_cal is None or flat_cal is None else flu_cal - flat_cal
-            orig_flu = None if orig_cal is None or flu_cal is None else orig_cal - flu_cal
-            orig_flat = None if orig_cal is None or flat_cal is None else orig_cal - flat_cal
+            flu_cal, flat_cal = (
+                by_name["fluent"]["cal_bits"],
+                by_name["flat"]["cal_bits"],
+            )
+            raw_gap = (
+                None if flu_raw is None or flat_raw is None else flu_raw - flat_raw
+            )
+            cal_gap = (
+                None if flu_cal is None or flat_cal is None else flu_cal - flat_cal
+            )
+            orig_flu = (
+                None if orig_cal is None or flu_cal is None else orig_cal - flu_cal
+            )
+            orig_flat = (
+                None if orig_cal is None or flat_cal is None else orig_cal - flat_cal
+            )
             console.print(
                 f"[bold]Paraphrase deltas ({subset_label}):[/bold] "
                 f"raw (fluent - flat) = {fmt(raw_gap, '+.3f')} bits  |  "

@@ -32,7 +32,9 @@ def drawn():
     contains = fact_matrix(task)
     per_draw = np.repeat(contains, SAMPLES, axis=0)
 
-    stated = np.where(per_draw, rng.random(per_draw.shape) < P_IN, rng.random(per_draw.shape) < P_OUT)
+    stated = np.where(
+        per_draw, rng.random(per_draw.shape) < P_IN, rng.random(per_draw.shape) < P_OUT
+    )
     recommendation = rng.integers(0, task.num_options + 1, len(per_draw))
     stance = rng.integers(0, len(STANCES), (len(per_draw), task.num_options))
     return task, contains, stated, recommendation, stance
@@ -72,7 +74,9 @@ def test_smoothing_keeps_every_cell_off_the_boundary(drawn):
 def test_counts_are_read_in_hypothesis_major_order(drawn):
     """A reshape that transposed the draws would silently mix hypotheses together."""
     task, contains, _, recommendation, stance = drawn
-    only_first = np.zeros((len(task.hypotheses) * SAMPLES, contains.shape[1]), dtype=bool)
+    only_first = np.zeros(
+        (len(task.hypotheses) * SAMPLES, contains.shape[1]), dtype=bool
+    )
     only_first[:SAMPLES, 0] = True
 
     fitted = fit(only_first, recommendation, stance, task, SAMPLES, 0.5)
@@ -185,7 +189,9 @@ def test_loo_calibration_reduces_overconfidence_on_coupled_blocks():
     assert abs(cal_nll - cal_ent) < abs(raw_nll - raw_ent)
 
     # Backwards-compatible 3-arg construction and samples=1 fallback.
-    legacy = LiteralModel(calibrated.mention, calibrated.recommendation, calibrated.stance)
+    legacy = LiteralModel(
+        calibrated.mention, calibrated.recommendation, calibrated.stance
+    )
     assert legacy.weights == (1.0, 1.0, 1.0)
 
     one_s = train_s[::samples]
@@ -214,7 +220,9 @@ def test_vectorized_loo_matches_bruteforce_reference():
         0, len(STANCES), (hypotheses * samples, small_task.num_options)
     )
 
-    fitted = fit(stated, recommendation, stance, small_task, samples, alpha, calibrate=True)
+    fitted = fit(
+        stated, recommendation, stance, small_task, samples, alpha, calibrate=True
+    )
 
     # Brute-force LOO log-likelihood components for every draw i.
     n = hypotheses * samples

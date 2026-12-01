@@ -18,11 +18,6 @@ def argmax_with_margin(scores: np.ndarray, margin: float) -> int | None:
 def uninformed_decision(task: Task) -> list[int]:
     """What each agent would choose having read none of the messages.
 
-    Averaging over the prior is not the same as knowing nothing: it folds in the expected
-    contribution of every fact a teammate might hold, which on a small private pool already
-    lands on the right option most of the time. This is the floor every receiver has to beat,
-    so the generator rejects instances where it is already correct
-
     Args:
         task: the instance
 
@@ -37,11 +32,6 @@ def uninformed_decision(task: Task) -> list[int]:
 
 def hidden_profile_holds(task: Task, briefings: tuple[int, ...], margin: float) -> bool:
     """The four conditions that make a profile hidden rather than merely noisy.
-
-    The shared facts alone must point at the wrong option, the full set must have a unique
-    best one, no agent may reach it from the shared facts plus its own briefing, and no agent
-    may reach it by averaging over the prior either
-
     Args:
         task: the instance, whose own briefings are ignored (its best_option is only
             checked when briefings matches task.briefings)
@@ -74,7 +64,9 @@ def hidden_profile_holds(task: Task, briefings: tuple[int, ...], margin: float) 
             return False
     return all(
         choice != best
-        for choice in uninformed_decision(dataclasses.replace(task, briefings=briefings))
+        for choice in uninformed_decision(
+            dataclasses.replace(task, briefings=briefings)
+        )
     )
 
 
@@ -90,9 +82,6 @@ def generate_task(
     max_attempts: int = 4000,
 ) -> Task:
     """Rejection-sample an instance whose right answer is only visible after pooling.
-
-    Each observation template is used at most once, so no two facts in a pool are
-    near-paraphrases and a message that names one cannot be confused for naming another
 
     Args:
         rng: numpy generator, the only source of randomness
