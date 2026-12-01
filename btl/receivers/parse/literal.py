@@ -111,8 +111,8 @@ class LiteralParser:
 
         verdicts = [encode(v) for v in VERDICTS]
         answers = [encode(option) for option in task.options] + [encode("None")]
-        # Score both lowercase and capitalized forms at assistant-turn start and sum
-        # their probabilities via logaddexp so turn-initial capitalization does not skew stances.
+        # a span starts a fresh assistant turn, where the model prefers the capitalized form,
+        # so both are scored and their probabilities summed
         stance_variants = [
             (encode(stance), encode(stance.capitalize())) for stance in STANCES
         ]

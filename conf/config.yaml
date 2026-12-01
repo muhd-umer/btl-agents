@@ -16,7 +16,6 @@ task:
   margin: 1.0
 
 parser:
-  # Calibrated on Qwen/Qwen3-4B; re-calibrate via scripts/label_parser.py --evaluate for other models.
   threshold: -9.0
 
 paraphrase:
@@ -38,7 +37,3 @@ engine:
 hydra:
   job:
     chdir: false
-  job_logging:
-    handlers:
-      file:
-        mode: w

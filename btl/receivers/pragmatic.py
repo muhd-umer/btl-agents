@@ -98,11 +98,7 @@ def fit(
     absent_draws = absent.sum(axis=0) * samples
     out_counts = (fact_counts * absent).sum(axis=0)
     denom_out = absent_draws + 2 * alpha
-    p_out = np.where(
-        denom_out > 0,
-        (out_counts + alpha) / np.where(denom_out > 0, denom_out, 1.0),
-        0.5,
-    )
+    p_out = (out_counts + alpha) / np.where(denom_out > 0, denom_out, 1.0)
     mention = np.where(contains, p_in, p_out[None, :])
 
     rows = recommendation.reshape(hypotheses, samples)

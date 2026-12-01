@@ -99,7 +99,7 @@ class Task:
     def num_options(self) -> int:
         return len(self.options)
 
-    @property
+    @cached_property
     def digest(self) -> str:
         """Content hash identifying this instance.
 
