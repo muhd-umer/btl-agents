@@ -139,23 +139,23 @@ def regression_to_mean(original: np.ndarray, rewritten: np.ndarray) -> dict[str,
     that policy's mode hardest. The penalty therefore tracks the original log likelihood whether
     or not form carries information, and two conditions are only comparable when it matches
 
+    Rows with no variation in either axis admit no fit and are dropped from both averages, so
+    the slope and the correlation are always taken over the same rows
+
     Args:
         original: (S, |H|) log likelihoods of the sampled messages
         rewritten: (S, |H|) log likelihoods of their rewrites
 
     Returns:
         The mean shift in nats, and the mean slope and correlation of the penalty
-        against the original log likelihood
+        against the original log likelihood, both zero when no row admits a fit
     """
     original = np.asarray(original, dtype=float)
     delta = np.asarray(rewritten, dtype=float) - original
     slopes, correlations = [], []
     for row in range(len(delta)):
         x, y = original[row], delta[row]
-        x_varies = x.size > 1 and np.ptp(x) > 0 and np.std(x) > 0
-        y_varies = y.size > 1 and np.ptp(y) > 0 and np.std(y) > 0
-        if not x_varies or not y_varies:
-            slopes.append(0.0)
+        if x.size < 2 or np.ptp(x) == 0 or np.ptp(y) == 0:
             continue
         design = np.vstack([x, np.ones_like(x)]).T
         coefficients, *_ = np.linalg.lstsq(design, y, rcond=None)

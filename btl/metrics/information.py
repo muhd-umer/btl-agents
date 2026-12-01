@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
 from scipy.optimize import minimize_scalar
 from scipy.special import logsumexp
+
+log = logging.getLogger(__name__)
 
 NATS_PER_BIT = float(np.log(2.0))
 
@@ -337,7 +340,17 @@ def fit_inverse_temperature(
         log_z = logsumexp(scaled, axis=1)
         return float(-np.mean(scaled[rows, true_index] - log_z))
 
-    result = minimize_scalar(nll, bounds=(-9.2, 2.3), method="bounded")
+    lower, upper = -9.2, 2.3
+    result = minimize_scalar(nll, bounds=(lower, upper), method="bounded")
+    if not result.success:
+        raise RuntimeError(f"inverse-temperature fit did not converge: {result.message}")
+    if min(result.x - lower, upper - result.x) < 1e-3:
+        log.warning(
+            "inverse temperature pinned at the boundary, beta=%.3e; the scores are separable "
+            "or carry no signal, so beta is unidentified and the scaled bits are not a "
+            "calibrated measurement",
+            float(np.exp(result.x)),
+        )
     return float(np.exp(result.x))
 
 
@@ -388,20 +401,20 @@ def loto_temperature_scale(
     else:
         folds = min(5, len(true_index))
         if folds < 2:
-            beta = fit_inverse_temperature(log_scores, true_index, log_prior)
-            scaled[:] = beta * log_scores
-            per_group_beta[unique_groups[0]] = beta
-        else:
-            indices = np.arange(len(true_index))
-            fold_betas = []
-            for fold in range(folds):
-                test = (indices % folds) == fold
-                train = ~test
-                beta = fit_inverse_temperature(
-                    log_scores[train], true_index[train], log_prior
-                )
-                scaled[test] = beta * log_scores[test]
-                fold_betas.append(beta)
-            per_group_beta[unique_groups[0]] = float(np.mean(fold_betas))
+            raise ValueError(
+                "one group with one sample admits no held-out fit; beta would be fitted and "
+                "applied on the same sample, which voids the cross-validation the bound needs"
+            )
+        indices = np.arange(len(true_index))
+        fold_betas = []
+        for fold in range(folds):
+            test = (indices % folds) == fold
+            train = ~test
+            beta = fit_inverse_temperature(
+                log_scores[train], true_index[train], log_prior
+            )
+            scaled[test] = beta * log_scores[test]
+            fold_betas.append(beta)
+        per_group_beta[unique_groups[0]] = float(np.mean(fold_betas))
 
     return scaled, per_group_beta

@@ -56,7 +56,8 @@ def test_regression_to_mean_handles_unchanged_rewrite_rows_without_nan_or_warnin
             [-8.0, -4.0, -1.0],
         ]
     )
-    # Row 0 has slope -0.5 and correlation -1.0; row 1 is unchanged (zero delta).
+    # row 0 has slope -0.5 and correlation -1.0; row 1 is unchanged, so it admits no fit and
+    # is dropped from both averages rather than contributing a zero to the slope alone
     rewritten = np.array(
         [
             [-11.0, -9.0, -7.0],
@@ -69,7 +70,7 @@ def test_regression_to_mean_handles_unchanged_rewrite_rows_without_nan_or_warnin
 
     assert all(np.isfinite(value) for value in trend.values())
     assert trend["mean_shift"] == pytest.approx(-1.5)
-    assert trend["slope"] == pytest.approx(-0.25)
+    assert trend["slope"] == pytest.approx(-0.5)
     assert trend["correlation"] == pytest.approx(-1.0)
 
 
