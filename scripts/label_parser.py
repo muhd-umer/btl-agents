@@ -184,26 +184,6 @@ def field_scores(rows: list[tuple[dict, object]]) -> dict[str, float]:
     }
 
 
-def fact_scores(truth: np.ndarray, predicted: np.ndarray) -> dict[str, float]:
-    """Precision, recall and F1 for the fact field.
-
-    Args:
-        truth: boolean (M, |P|) labels
-        predicted: boolean (M, |P|) parses
-
-    Returns:
-        Precision, recall and their harmonic mean
-    """
-    hits = int((predicted & truth).sum())
-    precision = hits / max(int(predicted.sum()), 1)
-    recall = hits / max(int(truth.sum()), 1)
-    return {
-        "precision": precision,
-        "recall": recall,
-        "f1": 2 * precision * recall / max(precision + recall, 1e-9),
-    }
-
-
 def ruled_out_rate(stated: np.ndarray, allowed: np.ndarray) -> float:
     """Fraction of messages whose parsed facts are impossible under their own briefing.
 
