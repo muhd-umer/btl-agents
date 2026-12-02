@@ -58,6 +58,9 @@ class LiteralParser:
 
     def __init__(self, backend: LMBackend) -> None:
         self.backend = backend
+        self._cache: dict[
+            tuple[str, str], tuple[np.ndarray, np.ndarray, np.ndarray]
+        ] = {}
 
     def _prefix(self, prompt: str) -> list[int]:
         return self.backend.tokenizer().apply_chat_template(
@@ -134,6 +137,25 @@ class LiteralParser:
                 recommendation=np.empty((0, task.num_options + 1), dtype=float),
                 stance=np.empty((0, task.num_options, len(STANCES)), dtype=float),
             )
+        keys = [(task.digest, message.strip()) for message in messages]
+        missing = list(dict.fromkeys(key for key in keys if key not in self._cache))
+        if missing:
+            self._score_missing(task, missing)
+        rows = [self._cache[key] for key in keys]
+        return FieldScores(
+            margins=np.stack([row[0] for row in rows]),
+            recommendation=np.stack([row[1] for row in rows]),
+            stance=np.stack([row[2] for row in rows]),
+        )
+
+    def _score_missing(self, task: Task, keys: Sequence[tuple[str, str]]) -> None:
+        """Score the messages absent from the cache and store one row each.
+
+        Args:
+            task: the instance
+            keys: cache keys, each carrying the stripped message body
+        """
+        pool = private_facts(task)
         tokenizer = self.backend.tokenizer()
         encode = lambda text: tokenizer.encode(
             text, add_special_tokens=False
@@ -148,8 +170,7 @@ class LiteralParser:
         ]
 
         prefixes, spans = [], []
-        for message in messages:
-            body = message.strip()
+        for _, body in keys:
             for fact in pool:
                 prefix = self._prefix(
                     FACT_QUESTION.format(
@@ -190,22 +211,18 @@ class LiteralParser:
             + len(answers)
             + task.num_options * len(STANCES) * 2
         )
-        margins, recommendation, stance = [], [], []
-        for index in range(len(messages)):
+        for index, key in enumerate(keys):
             block = scores[index * per_message : (index + 1) * per_message]
             cut = len(pool) * len(VERDICTS)
             facts = np.asarray(block[:cut]).reshape(len(pool), len(VERDICTS))
-            margins.append(facts[:, 0] - facts[:, 1])
-            recommendation.append(np.asarray(block[cut : cut + len(answers)]))
             raw = np.asarray(block[cut + len(answers) :]).reshape(
                 task.num_options, len(STANCES), 2
             )
-            stance.append(np.logaddexp(raw[:, :, 0], raw[:, :, 1]))
-        return FieldScores(
-            margins=np.stack(margins),
-            recommendation=np.stack(recommendation),
-            stance=np.stack(stance),
-        )
+            self._cache[key] = (
+                facts[:, 0] - facts[:, 1],
+                np.asarray(block[cut : cut + len(answers)]),
+                np.logaddexp(raw[:, :, 0], raw[:, :, 1]),
+            )
 
     def decide(self, task: Task, scores: FieldScores) -> list[Literal]:
         """Read every field at the parser's own most probable answer.

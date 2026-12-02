@@ -11,7 +11,12 @@ from omegaconf import DictConfig, OmegaConf
 from btl.controls import batch_invariance_err
 from btl.env.dialogue import draws_to_utterances, validate_prompts
 from btl.inference.beliefs import dialogue_log_likelihoods, posteriors_from_likelihoods
-from btl.inference.posterior import DegeneratePosterior, decisions
+from btl.inference.posterior import (
+    DegeneratePosterior,
+    decision_regret,
+    decisions_with_probs,
+    team_decision_metrics,
+)
 from btl.lm.backend import VLLMBackend
 from btl.metrics.cost import bits_per_token
 from btl.metrics.information import (
@@ -259,7 +264,12 @@ def main(cfg: DictConfig) -> None:
         noise_floor["single_rel_err"],
     )
 
-    likelihood_rows, decision_rows, summary_rows = [], [], []
+    likelihood_rows, dialogue_likelihood_rows, decision_rows, summary_rows = (
+        [],
+        [],
+        [],
+        [],
+    )
     pooled_scores: dict[str, list[np.ndarray]] = {name: [] for name in receivers}
     pooled_truth: dict[str, list[np.ndarray]] = {name: [] for name in receivers}
     pooled_groups: dict[str, list[np.ndarray]] = {name: [] for name in receivers}
@@ -281,12 +291,10 @@ def main(cfg: DictConfig) -> None:
         truth = np.array([d.hypothesis for d in samples])
         lengths = np.array([d.generation.tokens for d in samples])
 
-        uninformed = decisions(
+        uninformed_chosen, uninformed_probs = decisions_with_probs(
             task, {i: np.exp(task.log_prior) for i in range(task.num_agents)}
         )
-        prior_accuracy = float(
-            np.mean([option == task.best_option for option in uninformed])
-        )
+        prior_metrics = team_decision_metrics(task, uninformed_chosen, uninformed_probs)
         summary_rows.append(
             {
                 "task": index,
@@ -295,23 +303,33 @@ def main(cfg: DictConfig) -> None:
                 "ruled_out": 0.0,
                 "bits_per_token": 0.0,
                 "mean_message_tokens": float(np.mean(lengths)),
-                "accuracy": prior_accuracy,
+                "accuracy": prior_metrics["accuracy"],
+                "unanimous_correct": prior_metrics["unanimous_correct"],
+                "majority_correct": prior_metrics["majority_correct"],
+                "mean_p_best": prior_metrics["mean_p_best"],
+                "mean_regret": prior_metrics["mean_regret"],
                 "posterior_collapsed": False,
                 "calibrated_bits": 0.0,
                 "calibrated_bits_per_token": 0.0,
                 "beta": None,
                 "beta_unidentified": None,
-                "calibrated_accuracy": prior_accuracy,
+                "calibrated_accuracy": prior_metrics["accuracy"],
+                "calibrated_unanimous_correct": prior_metrics["unanimous_correct"],
+                "calibrated_majority_correct": prior_metrics["majority_correct"],
+                "calibrated_mean_p_best": prior_metrics["mean_p_best"],
+                "calibrated_mean_regret": prior_metrics["mean_regret"],
                 "top1": None,
                 "top5": None,
                 "mean_rank": None,
             }
         )
         log.info(
-            "task %d  %-18s accuracy %.2f  (uninformed floor)",
+            "task %d  %-18s accuracy %.2f  p(o*)=%.3f  regret=%.2f  (uninformed floor)",
             index,
             "prior_only",
-            prior_accuracy,
+            prior_metrics["accuracy"],
+            prior_metrics["mean_p_best"],
+            prior_metrics["mean_regret"],
         )
 
         measured = {}
@@ -345,17 +363,35 @@ def main(cfg: DictConfig) -> None:
 
             collected = dialogue_log_likelihoods(task, receiver, utterances)
             dialogue_cache[name][index] = collected
+            seen_per_speaker: dict[int, int] = {}
+            for turn, utterance in enumerate(utterances):
+                msg_idx = seen_per_speaker.get(utterance.speaker, 0)
+                seen_per_speaker[utterance.speaker] = msg_idx + 1
+                dialogue_likelihood_rows.append(
+                    {
+                        "task": index,
+                        "turn": turn,
+                        "speaker": utterance.speaker,
+                        "receiver": name,
+                        "hypothesis": task.briefings[utterance.speaker],
+                        "tokens": utterance.generation.tokens,
+                        "log_likelihoods": collected[utterance.speaker][
+                            msg_idx
+                        ].tolist(),
+                    }
+                )
             try:
                 posteriors = posteriors_from_likelihoods(task, collected)
-                chosen = decisions(task, posteriors)
-                accuracy = float(
-                    np.mean([option == task.best_option for option in chosen])
-                )
+                chosen, option_probs = decisions_with_probs(task, posteriors)
+                dec_metrics = team_decision_metrics(task, chosen, option_probs)
                 collapsed = False
             except DegeneratePosterior:
-                chosen, accuracy, collapsed = [], None, True
+                chosen, option_probs, dec_metrics, collapsed = [], [], None, True
 
-            for listener, option in enumerate(chosen):
+            for listener, (option, mass) in enumerate(zip(chosen, option_probs)):
+                mass_list = [float(p) for p in mass]
+                p_best = float(mass[task.best_option])
+                regret = decision_regret(task, option)
                 decision_rows.append(
                     {
                         "task": index,
@@ -364,8 +400,14 @@ def main(cfg: DictConfig) -> None:
                         "decision": option,
                         "best_option": task.best_option,
                         "correct": option == task.best_option,
+                        "option_probs": mass_list,
+                        "p_best_option": p_best,
+                        "regret": regret,
                         "calibrated_decision": option,
                         "calibrated_correct": option == task.best_option,
+                        "calibrated_option_probs": mass_list,
+                        "calibrated_p_best_option": p_best,
+                        "calibrated_regret": regret,
                     }
                 )
             summary_rows.append(
@@ -376,23 +418,57 @@ def main(cfg: DictConfig) -> None:
                     "ruled_out": ruled_out,
                     "bits_per_token": bpt,
                     "mean_message_tokens": float(np.mean(lengths)),
-                    "accuracy": accuracy,
+                    "accuracy": (
+                        None if dec_metrics is None else dec_metrics["accuracy"]
+                    ),
+                    "unanimous_correct": (
+                        None
+                        if dec_metrics is None
+                        else dec_metrics["unanimous_correct"]
+                    ),
+                    "majority_correct": (
+                        None if dec_metrics is None else dec_metrics["majority_correct"]
+                    ),
+                    "mean_p_best": (
+                        None if dec_metrics is None else dec_metrics["mean_p_best"]
+                    ),
+                    "mean_regret": (
+                        None if dec_metrics is None else dec_metrics["mean_regret"]
+                    ),
                     "posterior_collapsed": collapsed,
                     "calibrated_bits": None,
                     "calibrated_bits_per_token": None,
                     "beta": None,
                     "beta_unidentified": None,
-                    "calibrated_accuracy": accuracy,
+                    "calibrated_accuracy": (
+                        None if dec_metrics is None else dec_metrics["accuracy"]
+                    ),
+                    "calibrated_unanimous_correct": (
+                        None
+                        if dec_metrics is None
+                        else dec_metrics["unanimous_correct"]
+                    ),
+                    "calibrated_majority_correct": (
+                        None if dec_metrics is None else dec_metrics["majority_correct"]
+                    ),
+                    "calibrated_mean_p_best": (
+                        None if dec_metrics is None else dec_metrics["mean_p_best"]
+                    ),
+                    "calibrated_mean_regret": (
+                        None if dec_metrics is None else dec_metrics["mean_regret"]
+                    ),
                     "top1": ranks["top1"],
                     "top5": ranks["top5"],
                     "mean_rank": ranks["mean_rank"],
                 }
             )
             log.info(
-                "task %d  %-18s accuracy %s  I=%s  %s  top1=%.1f%%  rank=%.2f%s",
+                "task %d  %-18s accuracy %s  p(o*)=%s  regret=%s  I=%s  %s  top1=%.1f%%  rank=%.2f%s",
                 index,
                 name,
-                "collapsed" if collapsed else f"{accuracy:.2f}",
+                "collapsed" if collapsed else f"{dec_metrics['accuracy']:.2f}",
+                "n/a" if collapsed else f"{dec_metrics['mean_p_best']:.3f}",
+                "n/a" if collapsed else f"{dec_metrics['mean_regret']:.2f}",
                 "n/a" if bits is None else f"{bits:.3f} bits",
                 "n/a bits/token" if bpt is None else f"{bpt:.4f} bits/token",
                 100.0 * ranks["top1"],
@@ -443,6 +519,20 @@ def main(cfg: DictConfig) -> None:
                 matched_suffix,
             )
 
+    def _mean_nonnull(rows_for_receiver: list[dict], key: str) -> float | None:
+        values = [float(r[key]) for r in rows_for_receiver if r[key] is not None]
+        return float(np.mean(values)) if values else None
+
+    prior_rows = [row for row in summary_rows if row["receiver"] == "prior_only"]
+    prior_baseline = {
+        "num_tasks": len(tasks),
+        "accuracy": _mean_nonnull(prior_rows, "accuracy"),
+        "unanimous_accuracy": _mean_nonnull(prior_rows, "unanimous_correct"),
+        "majority_accuracy": _mean_nonnull(prior_rows, "majority_correct"),
+        "mean_p_best": _mean_nonnull(prior_rows, "mean_p_best"),
+        "mean_regret": _mean_nonnull(prior_rows, "mean_regret"),
+    }
+
     pooled_calibration: dict[str, dict] = {}
     pooled_gains: dict[str, float | None] = {}
     same_prior = priors_match([t.log_prior for t in tasks])
@@ -465,18 +555,27 @@ def main(cfg: DictConfig) -> None:
             except ZeroDivisionError:
                 raw_bits, ruled_out = None, 1.0
             ranks = ranking_metrics(all_scores, all_truth)
-            raw_accs = [
-                row_lookup[(index, name)]["accuracy"]
-                for index in range(len(tasks))
-                if row_lookup[(index, name)]["accuracy"] is not None
-            ]
-            raw_accuracy = float(np.mean(raw_accs)) if raw_accs else None
+            receiver_rows = [row_lookup[(index, name)] for index in range(len(tasks))]
+            collapsed_tasks = int(
+                sum(bool(r["posterior_collapsed"]) for r in receiver_rows)
+            )
+            raw_accuracy = _mean_nonnull(receiver_rows, "accuracy")
+            raw_unanimous_accuracy = _mean_nonnull(receiver_rows, "unanimous_correct")
+            raw_majority_accuracy = _mean_nonnull(receiver_rows, "majority_correct")
+            raw_mean_p_best = _mean_nonnull(receiver_rows, "mean_p_best")
+            raw_mean_regret = _mean_nonnull(receiver_rows, "mean_regret")
 
             entry: dict = {
                 "samples": int(len(all_truth)),
+                "num_tasks": len(tasks),
+                "collapsed_tasks": collapsed_tasks,
                 "raw_bits": raw_bits,
                 "ruled_out": ruled_out,
                 "raw_accuracy": raw_accuracy,
+                "raw_unanimous_accuracy": raw_unanimous_accuracy,
+                "raw_majority_accuracy": raw_majority_accuracy,
+                "raw_mean_p_best": raw_mean_p_best,
+                "raw_mean_regret": raw_mean_regret,
                 **ranks,
                 "beta_mean": None,
                 "beta_min": None,
@@ -484,6 +583,10 @@ def main(cfg: DictConfig) -> None:
                 "calibrated_bits": None,
                 "calibrated_bits_per_token": None,
                 "calibrated_accuracy": raw_accuracy,
+                "calibrated_unanimous_accuracy": raw_unanimous_accuracy,
+                "calibrated_majority_accuracy": raw_majority_accuracy,
+                "calibrated_mean_p_best": raw_mean_p_best,
+                "calibrated_mean_regret": raw_mean_regret,
             }
 
             if is_temperature_scalable(all_scores):
@@ -498,7 +601,6 @@ def main(cfg: DictConfig) -> None:
                     scaled, all_truth, shared_prior
                 )
 
-                cal_accs = []
                 for index, task in enumerate(tasks):
                     beta = per_task_beta[index]
                     mask = all_groups == index
@@ -516,28 +618,52 @@ def main(cfg: DictConfig) -> None:
                         cal_posteriors = posteriors_from_likelihoods(
                             task, dialogue_cache[name][index], inverse_temperature=beta
                         )
-                        cal_chosen = decisions(task, cal_posteriors)
-                        cal_acc = float(
-                            np.mean(
-                                [option == task.best_option for option in cal_chosen]
-                            )
+                        cal_chosen, cal_probs = decisions_with_probs(
+                            task, cal_posteriors
                         )
+                        cal_metrics = team_decision_metrics(task, cal_chosen, cal_probs)
                     except DegeneratePosterior:
-                        cal_chosen, cal_acc = [], None
+                        cal_chosen, cal_probs, cal_metrics = [], [], None
                     for listener in range(task.num_agents):
                         dec_row = decision_lookup.get((index, name, listener))
                         if dec_row is not None:
                             if cal_chosen:
-                                dec_row["calibrated_decision"] = cal_chosen[listener]
-                                dec_row["calibrated_correct"] = (
-                                    cal_chosen[listener] == task.best_option
+                                opt = cal_chosen[listener]
+                                mass = cal_probs[listener]
+                                dec_row["calibrated_decision"] = opt
+                                dec_row["calibrated_correct"] = opt == task.best_option
+                                dec_row["calibrated_option_probs"] = [
+                                    float(p) for p in mass
+                                ]
+                                dec_row["calibrated_p_best_option"] = float(
+                                    mass[task.best_option]
+                                )
+                                dec_row["calibrated_regret"] = decision_regret(
+                                    task, opt
                                 )
                             else:
                                 dec_row["calibrated_decision"] = None
                                 dec_row["calibrated_correct"] = None
-                    row["calibrated_accuracy"] = cal_acc
-                    if cal_acc is not None:
-                        cal_accs.append(cal_acc)
+                                dec_row["calibrated_option_probs"] = None
+                                dec_row["calibrated_p_best_option"] = None
+                                dec_row["calibrated_regret"] = None
+                    row["calibrated_accuracy"] = (
+                        None if cal_metrics is None else cal_metrics["accuracy"]
+                    )
+                    row["calibrated_unanimous_correct"] = (
+                        None
+                        if cal_metrics is None
+                        else cal_metrics["unanimous_correct"]
+                    )
+                    row["calibrated_majority_correct"] = (
+                        None if cal_metrics is None else cal_metrics["majority_correct"]
+                    )
+                    row["calibrated_mean_p_best"] = (
+                        None if cal_metrics is None else cal_metrics["mean_p_best"]
+                    )
+                    row["calibrated_mean_regret"] = (
+                        None if cal_metrics is None else cal_metrics["mean_regret"]
+                    )
 
                 betas = list(per_task_beta.values())
                 entry.update(
@@ -557,14 +683,27 @@ def main(cfg: DictConfig) -> None:
                         ),
                         "calibrated_entropy": cal_entropy,
                         "calibrated_log_loss": cal_log_loss,
-                        "calibrated_accuracy": (
-                            float(np.mean(cal_accs)) if cal_accs else None
+                        "calibrated_accuracy": _mean_nonnull(
+                            receiver_rows, "calibrated_accuracy"
+                        ),
+                        "calibrated_unanimous_accuracy": _mean_nonnull(
+                            receiver_rows, "calibrated_unanimous_correct"
+                        ),
+                        "calibrated_majority_accuracy": _mean_nonnull(
+                            receiver_rows, "calibrated_majority_correct"
+                        ),
+                        "calibrated_mean_p_best": _mean_nonnull(
+                            receiver_rows, "calibrated_mean_p_best"
+                        ),
+                        "calibrated_mean_regret": _mean_nonnull(
+                            receiver_rows, "calibrated_mean_regret"
                         ),
                     }
                 )
                 log.info(
                     "pooled  %-18s raw %+.3f -> cal %+.3f bits (LOTO beta %.3f)  "
-                    "acc %.2f -> cal %.2f  top1 %.1f%%  rank %.2f",
+                    "acc %.2f -> cal %.2f  unan %.2f -> %.2f  maj %.2f -> %.2f  "
+                    "p(o*) %.3f -> %.3f  regret %.2f -> %.2f  top1 %.1f%%  rank %.2f",
                     name,
                     raw_bits,
                     cal_info.bits,
@@ -575,15 +714,59 @@ def main(cfg: DictConfig) -> None:
                         if entry["calibrated_accuracy"] is not None
                         else float("nan")
                     ),
+                    (
+                        raw_unanimous_accuracy
+                        if raw_unanimous_accuracy is not None
+                        else float("nan")
+                    ),
+                    (
+                        entry["calibrated_unanimous_accuracy"]
+                        if entry["calibrated_unanimous_accuracy"] is not None
+                        else float("nan")
+                    ),
+                    (
+                        raw_majority_accuracy
+                        if raw_majority_accuracy is not None
+                        else float("nan")
+                    ),
+                    (
+                        entry["calibrated_majority_accuracy"]
+                        if entry["calibrated_majority_accuracy"] is not None
+                        else float("nan")
+                    ),
+                    raw_mean_p_best if raw_mean_p_best is not None else float("nan"),
+                    (
+                        entry["calibrated_mean_p_best"]
+                        if entry["calibrated_mean_p_best"] is not None
+                        else float("nan")
+                    ),
+                    raw_mean_regret if raw_mean_regret is not None else float("nan"),
+                    (
+                        entry["calibrated_mean_regret"]
+                        if entry["calibrated_mean_regret"] is not None
+                        else float("nan")
+                    ),
                     100.0 * ranks["top1"],
                     ranks["mean_rank"],
                 )
             else:
                 log.info(
-                    "pooled  %-18s raw %s bits  acc %s  top1 %.1f%%  rank %.2f",
+                    "pooled  %-18s raw %s bits  acc %s  unan %s  maj %s  p(o*) %s  regret %s  top1 %.1f%%  rank %.2f",
                     name,
                     "n/a" if raw_bits is None else f"{raw_bits:+.3f}",
                     "n/a" if raw_accuracy is None else f"{raw_accuracy:.2f}",
+                    (
+                        "n/a"
+                        if raw_unanimous_accuracy is None
+                        else f"{raw_unanimous_accuracy:.2f}"
+                    ),
+                    (
+                        "n/a"
+                        if raw_majority_accuracy is None
+                        else f"{raw_majority_accuracy:.2f}"
+                    ),
+                    "n/a" if raw_mean_p_best is None else f"{raw_mean_p_best:.3f}",
+                    "n/a" if raw_mean_regret is None else f"{raw_mean_regret:.2f}",
                     100.0 * ranks["top1"],
                     ranks["mean_rank"],
                 )
@@ -611,6 +794,7 @@ def main(cfg: DictConfig) -> None:
             )
 
     save_frame(output / "likelihoods.parquet", likelihood_rows)
+    save_frame(output / "dialogue_likelihoods.parquet", dialogue_likelihood_rows)
     save_frame(output / "decisions.parquet", decision_rows)
     save_frame(output / "summary.parquet", summary_rows)
     save_metadata(
@@ -624,6 +808,7 @@ def main(cfg: DictConfig) -> None:
             "enforce_eager": cfg.engine.enforce_eager,
             "batch_invariant": cfg.engine.batch_invariant,
             "noise_floor_nats": noise_floor,
+            "prior_baseline": prior_baseline,
             "pooled_calibration": pooled_calibration,
             "pooled_gains": pooled_gains,
             "config": OmegaConf.to_container(cfg, resolve=True),

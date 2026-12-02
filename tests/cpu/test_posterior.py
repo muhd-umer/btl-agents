@@ -10,8 +10,12 @@ from btl.inference.posterior import (
     DegeneratePosterior,
     agent_posterior,
     decide,
+    decision_regret,
     decisions,
+    decisions_with_probs,
     normalize,
+    team_decision_metrics,
+    true_option_scores,
 )
 from btl.types import Task
 
@@ -117,8 +121,8 @@ def test_decide_splits_option_score_ties_uniformly():
     from btl.env.scenes import HIRING
     from btl.types import Fact
 
-    # Hypothesis 0 ties options 0 and 1 at +1.0; hypothesis 1 gives option 1 a strict win (+2.0).
-    # With uniform tie-splitting, mass is (0.25, 0.75, 0.0); biased argmax would give (0.5, 0.5, 0.0)
+    # hypothesis 0 ties options 0 and 1 at +1.0; hypothesis 1 gives option 1 a strict win (+2.0).
+    # with uniform tie-splitting, mass is (0.25, 0.75, 0.0); biased argmax would give (0.5, 0.5, 0.0)
     # and pick option 0.
     task = Task(
         scene=HIRING,
@@ -136,3 +140,70 @@ def test_decide_splits_option_score_ties_uniformly():
     chosen, mass = decide(task, listener=0, posteriors={1: np.array([0.5, 0.5])})
     np.testing.assert_allclose(mass, [0.25, 0.75, 0.0])
     assert chosen == 1
+
+
+def test_decisions_with_probs_regret_and_team_metrics():
+    from btl.env.scenes import HIRING
+    from btl.types import Fact
+
+    task = Task(
+        scene=HIRING,
+        options=("A", "B", "C"),
+        facts=(
+            Fact("shared", (0.0, 1.0, -1.0)),
+            Fact("f1", (1.0, 0.0, 0.0)),
+            Fact("f2", (2.0, 0.0, 0.0)),
+            Fact("f3", (0.0, 0.0, 0.0)),
+        ),
+        shared=(0,),
+        hypotheses=((1,), (2,), (3,)),
+        briefings=(0, 1, 2),
+        best_option=0,
+    )
+    scores = true_option_scores(task)
+    np.testing.assert_allclose(scores, [3.0, 1.0, -1.0])
+    assert decision_regret(task, 0) == pytest.approx(0.0)
+    assert decision_regret(task, 1) == pytest.approx(2.0)
+    assert decision_regret(task, 2) == pytest.approx(4.0)
+
+    truth = point_mass(task)
+    chosen, probs = decisions_with_probs(task, truth)
+    assert chosen == [0, 0, 0]
+    for mass in probs:
+        np.testing.assert_allclose(mass, [1.0, 0.0, 0.0])
+
+    oracle_metrics = team_decision_metrics(task, chosen, probs)
+    assert oracle_metrics == {
+        "accuracy": 1.0,
+        "unanimous_correct": True,
+        "majority_correct": True,
+        "mean_p_best": 1.0,
+        "mean_regret": 0.0,
+    }
+
+    mixed = team_decision_metrics(
+        task,
+        [0, 0, 2],
+        [
+            np.array([0.9, 0.1, 0.0]),
+            np.array([0.6, 0.4, 0.0]),
+            np.array([0.3, 0.2, 0.5]),
+        ],
+    )
+    assert mixed["accuracy"] == pytest.approx(2.0 / 3.0)
+    assert mixed["unanimous_correct"] is False
+    assert mixed["majority_correct"] is True
+    assert mixed["mean_p_best"] == pytest.approx(0.6)
+    assert mixed["mean_regret"] == pytest.approx(4.0 / 3.0)
+
+    minority = team_decision_metrics(
+        task,
+        [0, 1, 2],
+        [np.array([0.5, 0.5, 0.0])] * 3,
+    )
+    assert minority["unanimous_correct"] is False
+    assert minority["majority_correct"] is False
+    assert minority["mean_regret"] == pytest.approx(2.0)
+
+    with pytest.raises(ValueError, match="expected 3"):
+        team_decision_metrics(task, [0, 1], probs)

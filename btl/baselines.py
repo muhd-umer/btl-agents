@@ -145,7 +145,9 @@ def full_disclosure_prompt_text(
     pooled_private = pooled_private_fact_indices(task)
     if pooled_private:
         heading = f"All private notes collected from the {vocab.group_noun}:"
-        parts.append(heading + "\n" + bullets([task.fact_text(f) for f in pooled_private]))
+        parts.append(
+            heading + "\n" + bullets([task.fact_text(f) for f in pooled_private])
+        )
     lead = (
         f"You have been given every piece of information known to the {vocab.group_noun}. "
         f"Based on all of these facts together, decide which {vocab.option_noun} is the "
@@ -258,15 +260,6 @@ def parse_choice(
     return parse_reasoning_choice(text, options)
 
 
-def decision_regret(task: Task, option: int) -> float:
-    """Score lost relative to the true best option under pooled ground-truth facts."""
-    pooled = task.shared_mask()
-    for briefing in task.briefings:
-        pooled[list(task.hypotheses[briefing])] = True
-    scores = task.option_scores(pooled)
-    return float(scores[task.best_option] - scores[option])
-
-
 def majority_vote(choices: Sequence[int | None]) -> int | None:
     """Strict majority (> half of all voters) among parsed choices, or ``None``."""
     total = len(choices)
@@ -331,9 +324,7 @@ def evaluate_baselines(
         resolved_indices = list(range(len(tasks)))
     else:
         if len(task_indices) != len(tasks):
-            raise ValueError(
-                f"{len(tasks)} tasks but {len(task_indices)} task_indices"
-            )
+            raise ValueError(f"{len(tasks)} tasks but {len(task_indices)} task_indices")
         resolved_indices = list(task_indices)
     if not tasks:
         return []
@@ -385,7 +376,7 @@ def evaluate_baselines(
             )
         return results
 
-    # Reasoning mode: batch all tasks into a single generate() call for throughput.
+    # reasoning mode: batch all tasks into a single generate() call for throughput.
     prompts: list[list[int]] = []
     seeds: list[int] = []
     specs: list[tuple[int, Task, str, int]] = []
@@ -399,7 +390,9 @@ def evaluate_baselines(
                     tokenizer, task, listener, transcript, mode="reasoning"
                 )
             )
-            seeds.append(derive_seed(seed, "baselines", DIRECT_TEAM, task_index, listener))
+            seeds.append(
+                derive_seed(seed, "baselines", DIRECT_TEAM, task_index, listener)
+            )
             specs.append((task_index, task, DIRECT_TEAM, listener))
         prompts.append(full_disclosure_prefix_ids(tokenizer, task, mode="reasoning"))
         seeds.append(derive_seed(seed, "baselines", FULL_DISCLOSURE, task_index, -1))

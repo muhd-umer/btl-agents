@@ -15,11 +15,11 @@ from btl.baselines import (
     DIRECT_TEAM,
     FULL_DISCLOSURE,
     BaselineDecision,
-    decision_regret,
     evaluate_baselines,
     majority_vote,
 )
 from btl.env.dialogue import draws_to_utterances
+from btl.inference.posterior import decision_regret
 from btl.lm.backend import VLLMBackend
 from btl.records import (
     load_draws,
@@ -99,9 +99,7 @@ def summarize_baseline_decisions(
                 if item.decision is not None
             ]
             token_counts = [item.generation.tokens for item in items]
-            unanimous = bool(
-                items and all(parsed_flags) and len(set(choices)) == 1
-            )
+            unanimous = bool(items and all(parsed_flags) and len(set(choices)) == 1)
             unanimous_correct = bool(items and all(correct_flags))
             summary_rows.append(
                 {
@@ -175,9 +173,7 @@ def main(cfg: DictConfig) -> None:
     tasks = load_tasks(source / "tasks.json")
     draws = load_draws(source / "draws.parquet")
     cfg_budget = cfg.dialogue.get("budget", None)
-    effective_budget = (
-        _read_sample_budget(source) if cfg_budget is None else cfg_budget
-    )
+    effective_budget = _read_sample_budget(source) if cfg_budget is None else cfg_budget
     if cfg_budget is None and effective_budget is not None:
         log.info(
             "inherited dialogue.budget=%s from %s/metadata.json",

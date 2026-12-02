@@ -28,7 +28,16 @@ from btl.baselines import (
 )
 from btl.env.tasks import generate_task
 from btl.records import save_draws, save_metadata, save_tasks
-from btl.types import Draw, Fact, Generation, Observation, Scene, Task, Utterance, Vocabulary
+from btl.types import (
+    Draw,
+    Fact,
+    Generation,
+    Observation,
+    Scene,
+    Task,
+    Utterance,
+    Vocabulary,
+)
 import experiments.baselines as baselines_exp
 
 
@@ -305,7 +314,7 @@ def test_evaluate_baselines_reasoning_mode_batches_four_generations_per_task():
     assert len(set(backend.generate_calls[0]["seeds"])) == 8
     assert not backend.structured_calls
 
-    # Check prompts for task 0
+    # check prompts for task 0
     task0_prompts = [_decode(p) for p in backend.generate_calls[0]["prompts"][:4]]
     for agent_idx in range(3):
         assert f"You are Agent {agent_idx + 1}." in task0_prompts[agent_idx]
@@ -330,7 +339,10 @@ def test_evaluate_task_baselines_structured_mode_uses_option_schema():
         Utterance(
             speaker=0,
             generation=Generation(
-                token_ids=(1,), text="Short note.", finish_reason="stop", cumulative_logprob=-0.5
+                token_ids=(1,),
+                text="Short note.",
+                finish_reason="stop",
+                cumulative_logprob=-0.5,
             ),
         )
     ]
@@ -400,7 +412,7 @@ def test_baselines_experiment_end_to_end(tmp_path: Path, monkeypatch):
                     ),
                 )
             )
-        # Estimator draws should be ignored by baselines (only dialogue transcript is used).
+        # estimator draws should be ignored by baselines (only dialogue transcript is used).
         draws.append(
             Draw(
                 task=t_idx,
@@ -426,12 +438,12 @@ def test_baselines_experiment_end_to_end(tmp_path: Path, monkeypatch):
     t1_wrong = tasks[1].options[(tasks[1].best_option + 1) % tasks[1].num_options]
 
     scripted_responses = [
-        # Task 0: direct team 2/3 correct (majority correct), full disclosure correct
+        # task 0: direct team 2/3 correct (majority correct), full disclosure correct
         f"Final choice: {t0_best}",
         f"Final choice: {t0_wrong}",
         f"Final choice: {t0_best}",
         f"Final choice: {t0_best}",
-        # Task 1: direct team 1/3 correct + 1 unparsed (majority wrong), full disclosure wrong
+        # task 1: direct team 1/3 correct + 1 unparsed (majority wrong), full disclosure wrong
         f"Final choice: {t1_best}",
         f"Final choice: {t1_wrong}",
         "Unclear response naming nobody.",
@@ -469,10 +481,8 @@ def test_baselines_experiment_end_to_end(tmp_path: Path, monkeypatch):
 
     baselines_exp.main.__wrapped__(cfg)
 
-    # Confirm estimator draws never leaked into prompts.
-    all_prompts = [
-        _decode(p) for p in created_backends[0].generate_calls[0]["prompts"]
-    ]
+    # confirm estimator draws never leaked into prompts.
+    all_prompts = [_decode(p) for p in created_backends[0].generate_calls[0]["prompts"]]
     assert len(all_prompts) == 8
     assert all("ESTIMATOR LEAK" not in p for p in all_prompts)
 
@@ -491,14 +501,14 @@ def test_baselines_experiment_end_to_end(tmp_path: Path, monkeypatch):
 
     team_pooled = meta["pooled"][DIRECT_TEAM]
     full_pooled = meta["pooled"][FULL_DISCLOSURE]
-    # Task 0 team acc = 2/3, task 1 team acc = 1/3 -> mean = 0.5
+    # task 0 team acc = 2/3, task 1 team acc = 1/3 -> mean = 0.5
     assert team_pooled["accuracy"] == pytest.approx(0.5)
-    # Task 0 majority correct (True), task 1 majority wrong (False) -> 0.5
+    # task 0 majority correct (True), task 1 majority wrong (False) -> 0.5
     assert team_pooled["majority_accuracy"] == pytest.approx(0.5)
     assert team_pooled["unanimous_accuracy"] == pytest.approx(0.0)
     assert team_pooled["parse_rate"] == pytest.approx(5.0 / 6.0)
     assert team_pooled["mean_regret"] > 0.0
-    # Full disclosure: task 0 correct (1.0), task 1 wrong (0.0) -> 0.5
+    # full disclosure: task 0 correct (1.0), task 1 wrong (0.0) -> 0.5
     assert full_pooled["accuracy"] == pytest.approx(0.5)
     assert full_pooled["parse_rate"] == pytest.approx(1.0)
     assert full_pooled["mean_regret"] > 0.0
