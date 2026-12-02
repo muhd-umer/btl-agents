@@ -23,6 +23,7 @@ from btl.metrics.information import (
     beta_unidentified,
     entropy_vs_log_loss,
     gains,
+    is_scale_invariant,
     is_temperature_scalable,
     loto_temperature_scale,
     priors_match,
@@ -40,6 +41,7 @@ from btl.records import (
     save_frame,
     save_metadata,
 )
+from btl.reporting import fmt
 
 log = logging.getLogger("btl.measure")
 
@@ -149,23 +151,24 @@ def compute_task_gains(
 def compute_pooled_gains(
     pooled_calibration: dict[str, dict],
 ) -> dict[str, float | None]:
-    """Compute raw and calibrated pooled form gains from per-receiver calibration entries."""
+    """Compute raw and calibrated pooled gains from per-receiver calibration entries."""
     if not ({"exact_decoder", "pragmatic_literal"} <= pooled_calibration.keys()):
         return {}
+    naive = pooled_calibration.get("naive_literal", {})
     exact_raw = pooled_calibration["exact_decoder"]["raw_bits"]
     exact_cal = pooled_calibration["exact_decoder"]["calibrated_bits"]
     prag_raw = pooled_calibration["pragmatic_literal"]["raw_bits"]
     prag_cal = pooled_calibration["pragmatic_literal"]["calibrated_bits"]
+
+    def difference(left: float | None, right: float | None) -> float | None:
+        return None if left is None or right is None else left - right
+
     return {
-        "raw_form_gain": (
-            None if exact_raw is None or prag_raw is None else exact_raw - prag_raw
-        ),
-        "exact_raw_minus_pragmatic_cal": (
-            None if exact_raw is None or prag_cal is None else exact_raw - prag_cal
-        ),
-        "calibrated_form_gain": (
-            None if exact_cal is None or prag_cal is None else exact_cal - prag_cal
-        ),
+        "raw_form_gain": difference(exact_raw, prag_raw),
+        "exact_raw_minus_pragmatic_cal": difference(exact_raw, prag_cal),
+        "calibrated_form_gain": difference(exact_cal, prag_cal),
+        "raw_pragmatic_gain": difference(prag_raw, naive.get("raw_bits")),
+        "calibrated_pragmatic_gain": difference(prag_cal, naive.get("calibrated_bits")),
     }
 
 
@@ -277,6 +280,7 @@ def main(cfg: DictConfig) -> None:
     dialogue_cache: dict[str, dict[int, dict[int, np.ndarray]]] = {
         name: {} for name in receivers
     }
+    margin_calibration: dict[int, dict] = {}
 
     for index, task in enumerate(tasks):
         mine = [d for d in draws if d.task == index]
@@ -309,6 +313,7 @@ def main(cfg: DictConfig) -> None:
                 "mean_p_best": prior_metrics["mean_p_best"],
                 "mean_regret": prior_metrics["mean_regret"],
                 "posterior_collapsed": False,
+                "scale_invariant": True,
                 "calibrated_bits": 0.0,
                 "calibrated_bits_per_token": 0.0,
                 "beta": None,
@@ -359,6 +364,7 @@ def main(cfg: DictConfig) -> None:
                 log_scores, truth, task.log_prior, lengths
             )
             measured[name] = bits
+            invariant = is_scale_invariant(log_scores)
             ranks = ranking_metrics(log_scores, truth)
 
             collected = dialogue_log_likelihoods(task, receiver, utterances)
@@ -387,6 +393,16 @@ def main(cfg: DictConfig) -> None:
                 collapsed = False
             except DegeneratePosterior:
                 chosen, option_probs, dec_metrics, collapsed = [], [], None, True
+            raw_metrics = {
+                key: None if dec_metrics is None else dec_metrics[key]
+                for key in (
+                    "accuracy",
+                    "unanimous_correct",
+                    "majority_correct",
+                    "mean_p_best",
+                    "mean_regret",
+                )
+            }
 
             for listener, (option, mass) in enumerate(zip(chosen, option_probs)):
                 mass_list = [float(p) for p in mass]
@@ -403,11 +419,13 @@ def main(cfg: DictConfig) -> None:
                         "option_probs": mass_list,
                         "p_best_option": p_best,
                         "regret": regret,
-                        "calibrated_decision": option,
-                        "calibrated_correct": option == task.best_option,
-                        "calibrated_option_probs": mass_list,
-                        "calibrated_p_best_option": p_best,
-                        "calibrated_regret": regret,
+                        "calibrated_decision": option if invariant else None,
+                        "calibrated_correct": (
+                            option == task.best_option if invariant else None
+                        ),
+                        "calibrated_option_probs": mass_list if invariant else None,
+                        "calibrated_p_best_option": p_best if invariant else None,
+                        "calibrated_regret": regret if invariant else None,
                     }
                 )
             summary_rows.append(
@@ -418,45 +436,17 @@ def main(cfg: DictConfig) -> None:
                     "ruled_out": ruled_out,
                     "bits_per_token": bpt,
                     "mean_message_tokens": float(np.mean(lengths)),
-                    "accuracy": (
-                        None if dec_metrics is None else dec_metrics["accuracy"]
-                    ),
-                    "unanimous_correct": (
-                        None
-                        if dec_metrics is None
-                        else dec_metrics["unanimous_correct"]
-                    ),
-                    "majority_correct": (
-                        None if dec_metrics is None else dec_metrics["majority_correct"]
-                    ),
-                    "mean_p_best": (
-                        None if dec_metrics is None else dec_metrics["mean_p_best"]
-                    ),
-                    "mean_regret": (
-                        None if dec_metrics is None else dec_metrics["mean_regret"]
-                    ),
+                    **raw_metrics,
                     "posterior_collapsed": collapsed,
-                    "calibrated_bits": None,
-                    "calibrated_bits_per_token": None,
+                    "scale_invariant": invariant,
+                    "calibrated_bits": bits if invariant else None,
+                    "calibrated_bits_per_token": bpt if invariant else None,
                     "beta": None,
                     "beta_unidentified": None,
-                    "calibrated_accuracy": (
-                        None if dec_metrics is None else dec_metrics["accuracy"]
-                    ),
-                    "calibrated_unanimous_correct": (
-                        None
-                        if dec_metrics is None
-                        else dec_metrics["unanimous_correct"]
-                    ),
-                    "calibrated_majority_correct": (
-                        None if dec_metrics is None else dec_metrics["majority_correct"]
-                    ),
-                    "calibrated_mean_p_best": (
-                        None if dec_metrics is None else dec_metrics["mean_p_best"]
-                    ),
-                    "calibrated_mean_regret": (
-                        None if dec_metrics is None else dec_metrics["mean_regret"]
-                    ),
+                    **{
+                        f"calibrated_{key}": (value if invariant else None)
+                        for key, value in raw_metrics.items()
+                    },
                     "top1": ranks["top1"],
                     "top5": ranks["top5"],
                     "mean_rank": ranks["mean_rank"],
@@ -478,6 +468,34 @@ def main(cfg: DictConfig) -> None:
                     if ruled_out
                     else ""
                 ),
+            )
+
+        if "pragmatic_literal" in receivers:
+            _, calibration = receivers["pragmatic_literal"].fitted(task, ())
+            dead = calibration.unidentified()
+            margin_calibration[index] = {
+                "slope": calibration.slope.tolist(),
+                "offset": calibration.offset.tolist(),
+                "rate_in": calibration.rate_in.tolist(),
+                "rate_out": calibration.rate_out.tolist(),
+                "spread": calibration.spread.tolist(),
+                "unidentified": dead.tolist(),
+            }
+            rate_in = calibration.rate_in[~dead]
+            rate_out = calibration.rate_out[~dead]
+            log.info(
+                "task %d  margin map over %d of %d facts  rate_in %s [%s, %s]  "
+                "rate_out %s [%s, %s]  (%d carry no fitted signal)",
+                index,
+                rate_in.size,
+                dead.size,
+                fmt(rate_in.mean() if rate_in.size else None, ".3f", "n/a"),
+                fmt(rate_in.min() if rate_in.size else None, ".3f", "n/a"),
+                fmt(rate_in.max() if rate_in.size else None, ".3f", "n/a"),
+                fmt(rate_out.mean() if rate_out.size else None, ".4f", "n/a"),
+                fmt(rate_out.min() if rate_out.size else None, ".4f", "n/a"),
+                fmt(rate_out.max() if rate_out.size else None, ".4f", "n/a"),
+                int(dead.sum()),
             )
 
         if {"exact_decoder", "pragmatic_literal", "naive_literal"} <= measured.keys():
@@ -531,6 +549,27 @@ def main(cfg: DictConfig) -> None:
                         value,
                     )
 
+    if margin_calibration:
+        live = [
+            (rate_in, rate_out)
+            for entry in margin_calibration.values()
+            for rate_in, rate_out, dead in zip(
+                entry["rate_in"], entry["rate_out"], entry["unidentified"]
+            )
+            if not dead
+        ]
+        total = sum(len(entry["slope"]) for entry in margin_calibration.values())
+        log.info(
+            "margin map over %d tasks, %d of %d facts identified: mean rate_in %s, mean "
+            "rate_out %s; rate_out is the per-fact rate a non-holder states a fact at, "
+            "which scripts/label_parser.py --evaluate measures from the labels",
+            len(margin_calibration),
+            len(live),
+            total,
+            fmt(float(np.mean([r for r, _ in live])) if live else None, ".3f", "n/a"),
+            fmt(float(np.mean([r for _, r in live])) if live else None, ".4f", "n/a"),
+        )
+
     def _mean_nonnull(rows_for_receiver: list[dict], key: str) -> float | None:
         values = [float(r[key]) for r in rows_for_receiver if r[key] is not None]
         return float(np.mean(values)) if values else None
@@ -571,34 +610,52 @@ def main(cfg: DictConfig) -> None:
             collapsed_tasks = int(
                 sum(bool(r["posterior_collapsed"]) for r in receiver_rows)
             )
-            raw_accuracy = _mean_nonnull(receiver_rows, "accuracy")
-            raw_unanimous_accuracy = _mean_nonnull(receiver_rows, "unanimous_correct")
-            raw_majority_accuracy = _mean_nonnull(receiver_rows, "majority_correct")
-            raw_mean_p_best = _mean_nonnull(receiver_rows, "mean_p_best")
-            raw_mean_regret = _mean_nonnull(receiver_rows, "mean_regret")
+            raw_pooled = {
+                "raw_accuracy": _mean_nonnull(receiver_rows, "accuracy"),
+                "raw_unanimous_accuracy": _mean_nonnull(
+                    receiver_rows, "unanimous_correct"
+                ),
+                "raw_majority_accuracy": _mean_nonnull(
+                    receiver_rows, "majority_correct"
+                ),
+                "raw_mean_p_best": _mean_nonnull(receiver_rows, "mean_p_best"),
+                "raw_mean_regret": _mean_nonnull(receiver_rows, "mean_regret"),
+            }
+            alive = np.isfinite(all_scores[np.arange(len(all_truth)), all_truth])
+            invariant = is_scale_invariant(all_scores)
+            raw_bpt = (
+                None
+                if raw_bits is None
+                else bits_per_token(raw_bits, all_lengths[alive])
+            )
 
             entry: dict = {
                 "samples": int(len(all_truth)),
                 "num_tasks": len(tasks),
                 "collapsed_tasks": collapsed_tasks,
                 "raw_bits": raw_bits,
+                "raw_bits_per_token": raw_bpt,
                 "ruled_out": ruled_out,
-                "raw_accuracy": raw_accuracy,
-                "raw_unanimous_accuracy": raw_unanimous_accuracy,
-                "raw_majority_accuracy": raw_majority_accuracy,
-                "raw_mean_p_best": raw_mean_p_best,
-                "raw_mean_regret": raw_mean_regret,
+                **raw_pooled,
                 **ranks,
+                "scale_invariant": invariant,
+                "raw_entropy": None,
+                "raw_log_loss": None,
                 "beta_mean": None,
                 "beta_min": None,
                 "beta_max": None,
-                "calibrated_bits": None,
-                "calibrated_bits_per_token": None,
-                "calibrated_accuracy": raw_accuracy,
-                "calibrated_unanimous_accuracy": raw_unanimous_accuracy,
-                "calibrated_majority_accuracy": raw_majority_accuracy,
-                "calibrated_mean_p_best": raw_mean_p_best,
-                "calibrated_mean_regret": raw_mean_regret,
+                "beta_unidentified": None,
+                "per_task_beta": None,
+                "calibrated_bits": raw_bits if invariant else None,
+                "calibrated_bits_per_token": raw_bpt if invariant else None,
+                "calibrated_entropy": None,
+                "calibrated_log_loss": None,
+                **{
+                    key.replace("raw_", "calibrated_", 1): (
+                        value if invariant else None
+                    )
+                    for key, value in raw_pooled.items()
+                },
             }
 
             if is_temperature_scalable(all_scores):
@@ -712,97 +769,39 @@ def main(cfg: DictConfig) -> None:
                         ),
                     }
                 )
-                log.info(
-                    "pooled  %-18s raw %+.3f -> cal %+.3f bits (LOTO beta %.3f)  "
-                    "acc %.2f -> cal %.2f  unan %.2f -> %.2f  maj %.2f -> %.2f  "
-                    "p(o*) %.3f -> %.3f  regret %.2f -> %.2f  top1 %.1f%%  rank %.2f",
-                    name,
-                    raw_bits,
-                    cal_info.bits,
-                    entry["beta_mean"],
-                    raw_accuracy if raw_accuracy is not None else float("nan"),
-                    (
-                        entry["calibrated_accuracy"]
-                        if entry["calibrated_accuracy"] is not None
-                        else float("nan")
-                    ),
-                    (
-                        raw_unanimous_accuracy
-                        if raw_unanimous_accuracy is not None
-                        else float("nan")
-                    ),
-                    (
-                        entry["calibrated_unanimous_accuracy"]
-                        if entry["calibrated_unanimous_accuracy"] is not None
-                        else float("nan")
-                    ),
-                    (
-                        raw_majority_accuracy
-                        if raw_majority_accuracy is not None
-                        else float("nan")
-                    ),
-                    (
-                        entry["calibrated_majority_accuracy"]
-                        if entry["calibrated_majority_accuracy"] is not None
-                        else float("nan")
-                    ),
-                    raw_mean_p_best if raw_mean_p_best is not None else float("nan"),
-                    (
-                        entry["calibrated_mean_p_best"]
-                        if entry["calibrated_mean_p_best"] is not None
-                        else float("nan")
-                    ),
-                    raw_mean_regret if raw_mean_regret is not None else float("nan"),
-                    (
-                        entry["calibrated_mean_regret"]
-                        if entry["calibrated_mean_regret"] is not None
-                        else float("nan")
-                    ),
-                    100.0 * ranks["top1"],
-                    ranks["mean_rank"],
-                )
-            else:
-                log.info(
-                    "pooled  %-18s raw %s bits  acc %s  unan %s  maj %s  p(o*) %s  regret %s  top1 %.1f%%  rank %.2f",
-                    name,
-                    "n/a" if raw_bits is None else f"{raw_bits:+.3f}",
-                    "n/a" if raw_accuracy is None else f"{raw_accuracy:.2f}",
-                    (
-                        "n/a"
-                        if raw_unanimous_accuracy is None
-                        else f"{raw_unanimous_accuracy:.2f}"
-                    ),
-                    (
-                        "n/a"
-                        if raw_majority_accuracy is None
-                        else f"{raw_majority_accuracy:.2f}"
-                    ),
-                    "n/a" if raw_mean_p_best is None else f"{raw_mean_p_best:.3f}",
-                    "n/a" if raw_mean_regret is None else f"{raw_mean_regret:.2f}",
-                    100.0 * ranks["top1"],
-                    ranks["mean_rank"],
-                )
+            log.info(
+                "pooled  %-18s raw %s -> cal %s bits (LOTO beta %s)  acc %s -> %s  "
+                "unan %s -> %s  maj %s -> %s  p(o*) %s -> %s  regret %s -> %s  "
+                "top1 %.1f%%  rank %.2f",
+                name,
+                fmt(entry["raw_bits"], "+.3f", "n/a"),
+                fmt(entry["calibrated_bits"], "+.3f", "n/a"),
+                fmt(entry["beta_mean"], ".3f", "n/a"),
+                fmt(entry["raw_accuracy"], ".2f", "n/a"),
+                fmt(entry["calibrated_accuracy"], ".2f", "n/a"),
+                fmt(entry["raw_unanimous_accuracy"], ".2f", "n/a"),
+                fmt(entry["calibrated_unanimous_accuracy"], ".2f", "n/a"),
+                fmt(entry["raw_majority_accuracy"], ".2f", "n/a"),
+                fmt(entry["calibrated_majority_accuracy"], ".2f", "n/a"),
+                fmt(entry["raw_mean_p_best"], ".3f", "n/a"),
+                fmt(entry["calibrated_mean_p_best"], ".3f", "n/a"),
+                fmt(entry["raw_mean_regret"], ".2f", "n/a"),
+                fmt(entry["calibrated_mean_regret"], ".2f", "n/a"),
+                100.0 * ranks["top1"],
+                ranks["mean_rank"],
+            )
             pooled_calibration[name] = entry
 
         pooled_gains = compute_pooled_gains(pooled_calibration)
         if pooled_gains:
             log.info(
-                "pooled  form_gain raw=%s  exact_raw-prag_cal=%s  exact_cal-prag_cal=%s",
-                (
-                    "n/a"
-                    if pooled_gains["raw_form_gain"] is None
-                    else f"{pooled_gains['raw_form_gain']:+.3f} bits"
-                ),
-                (
-                    "n/a"
-                    if pooled_gains["exact_raw_minus_pragmatic_cal"] is None
-                    else f"{pooled_gains['exact_raw_minus_pragmatic_cal']:+.3f} bits"
-                ),
-                (
-                    "n/a"
-                    if pooled_gains["calibrated_form_gain"] is None
-                    else f"{pooled_gains['calibrated_form_gain']:+.3f} bits"
-                ),
+                "pooled  form_gain raw=%s  exact_raw-prag_cal=%s  cal=%s  |  "
+                "pragmatic_gain raw=%s  cal=%s  (bits)",
+                fmt(pooled_gains["raw_form_gain"], "+.3f", "n/a"),
+                fmt(pooled_gains["exact_raw_minus_pragmatic_cal"], "+.3f", "n/a"),
+                fmt(pooled_gains["calibrated_form_gain"], "+.3f", "n/a"),
+                fmt(pooled_gains["raw_pragmatic_gain"], "+.3f", "n/a"),
+                fmt(pooled_gains["calibrated_pragmatic_gain"], "+.3f", "n/a"),
             )
 
     save_frame(output / "likelihoods.parquet", likelihood_rows)
@@ -821,6 +820,9 @@ def main(cfg: DictConfig) -> None:
             "batch_invariant": cfg.engine.batch_invariant,
             "noise_floor_nats": noise_floor,
             "prior_baseline": prior_baseline,
+            "margin_calibration": {
+                str(index): entry for index, entry in margin_calibration.items()
+            },
             "pooled_calibration": pooled_calibration,
             "pooled_gains": pooled_gains,
             "config": OmegaConf.to_container(cfg, resolve=True),

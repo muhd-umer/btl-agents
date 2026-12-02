@@ -78,12 +78,30 @@ class MarginCalibration:
         offset: (|P|,) per-fact shift in nats
         rate_in: (|P|,) fitted rate a holder states the fact at, kept for reporting only
         rate_out: (|P|,) fitted rate a non-holder states it at, likewise
+        spread: (|P|,) range the fitted log odds covered over the calibration draws
     """
 
     slope: np.ndarray
     offset: np.ndarray
     rate_in: np.ndarray
     rate_out: np.ndarray
+    spread: np.ndarray
+
+    def unidentified(self, atol: float = 1e-3) -> np.ndarray:
+        """Which facts the margin never moved, leaving their fitted rates arbitrary.
+
+        A slope fitted to zero ignores the margin, so the mention probability is a constant
+        and p(held | margin) is the prior whichever rates are paired with it. The receiver
+        reads nothing from such a fact, which is the right way to fail, but its rate_in and
+        rate_out are then a point on a flat ridge rather than an estimate
+
+        Args:
+            atol: smallest log-odds range, in nats, that counts as a live map
+
+        Returns:
+            A boolean (|P|,) array, True where the fact carries no fitted signal
+        """
+        return np.asarray(self.spread) < atol
 
     def log_odds(self, margins: np.ndarray) -> np.ndarray:
         """Map raw margins onto calibrated log odds that the fact was stated.
@@ -185,6 +203,7 @@ def fit_margin_calibration(
 
     facts = margins.shape[1]
     fitted = np.empty((facts, 4))
+    spread = np.empty(facts)
     for fact in range(facts):
         held = membership[:, fact]
         if held.all() or not held.any():
@@ -196,11 +215,13 @@ def fit_margin_calibration(
         fitted[fact] = _fact_calibration(
             margins[:, fact], held.astype(float), float(held.mean())
         )
+        spread[fact] = float(np.ptp(fitted[fact, 0] * margins[:, fact]))
     return MarginCalibration(
         slope=fitted[:, 0],
         offset=fitted[:, 1],
         rate_in=fitted[:, 2],
         rate_out=fitted[:, 3],
+        spread=spread,
     )
 
 

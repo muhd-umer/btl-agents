@@ -145,6 +145,16 @@ def test_compute_pooled_gains_records_both_raw_and_calibrated_comparisons():
     assert res["raw_form_gain"] == pytest.approx(1.5)
     assert res["exact_raw_minus_pragmatic_cal"] == pytest.approx(1.0)
     assert res["calibrated_form_gain"] == pytest.approx(0.7)
+    assert res["raw_pragmatic_gain"] == pytest.approx(0.6)
+    # a hard naive receiver is unchanged by the tilt, so this pairs with its raw bits
+    assert res["calibrated_pragmatic_gain"] is None
+    with_hard_naive = {
+        **pooled,
+        "naive_literal": {"raw_bits": 0.4, "calibrated_bits": 0.4},
+    }
+    assert measure_exp.compute_pooled_gains(with_hard_naive)[
+        "calibrated_pragmatic_gain"
+    ] == pytest.approx(1.1)
 
     # Handles None calibrated_bits safely and missing receivers cleanly.
     pooled_uncal = {
@@ -155,6 +165,7 @@ def test_compute_pooled_gains_records_both_raw_and_calibrated_comparisons():
     assert res_uncal["raw_form_gain"] == pytest.approx(1.5)
     assert res_uncal["exact_raw_minus_pragmatic_cal"] == pytest.approx(1.0)
     assert res_uncal["calibrated_form_gain"] is None
+    assert res_uncal["raw_pragmatic_gain"] is None
     assert (
         measure_exp.compute_pooled_gains({"exact_decoder": pooled["exact_decoder"]})
         == {}
@@ -756,7 +767,6 @@ def test_measure_logs_team_decision_metrics_option_probs_regret_and_dialogue_lik
                 "enforce_eager": True,
                 "batch_invariant": False,
             },
-            "parser": {"threshold": -8.25},
             "dialogue": {"max_tokens": 64, "budget": None},
             "pragmatic": {
                 "samples": 2,
@@ -853,3 +863,158 @@ def test_measure_logs_team_decision_metrics_option_probs_regret_and_dialogue_lik
     assert naive_meta["collapsed_tasks"] == 1
     assert naive_meta["raw_unanimous_accuracy"] == pytest.approx(1.0)
     assert naive_meta["raw_mean_regret"] == pytest.approx(0.0)
+
+
+def test_measure_reports_scale_invariant_receivers_as_calibrated_not_uncalibrated(
+    tmp_path: Path, monkeypatch
+):
+    """A hard 0/-inf receiver is unchanged by any tilt, so its calibrated columns are its raw
+    ones. Leaving the bits null while copying the accuracy made one row disagree with itself.
+    """
+    source = tmp_path / "sample"
+    output = tmp_path / "measure"
+    source.mkdir()
+    output.mkdir()
+
+    rng = np.random.default_rng(5)
+    tasks = [generate_task(rng), generate_task(rng)]
+    save_tasks(source / "tasks.json", tasks)
+    save_metadata(source / "metadata.json", {"model": "test-model"})
+
+    draws: list[Draw] = []
+    for t_idx, task in enumerate(tasks):
+        for speaker in range(task.num_agents):
+            draws.append(
+                Draw(
+                    task=t_idx,
+                    kind="dialogue",
+                    index=speaker,
+                    speaker=speaker,
+                    hypothesis=task.briefings[speaker],
+                    seed=speaker,
+                    prompt_hash="h",
+                    generation=Generation(
+                        token_ids=(1, 2),
+                        text=f"h={task.briefings[speaker]}",
+                        finish_reason="stop",
+                        cumulative_logprob=-1.0,
+                    ),
+                )
+            )
+        for sample_idx in range(4):
+            h = sample_idx % len(task.hypotheses)
+            draws.append(
+                Draw(
+                    task=t_idx,
+                    kind="estimator",
+                    index=sample_idx,
+                    speaker=-1,
+                    hypothesis=h,
+                    seed=sample_idx,
+                    prompt_hash="h",
+                    generation=Generation(
+                        token_ids=(4, 5),
+                        text=f"h={h}",
+                        finish_reason="stop",
+                        cumulative_logprob=-1.0,
+                    ),
+                )
+            )
+    save_draws(source / "draws.parquet", draws)
+
+    def _oracle(task, messages, fill):
+        ll = np.full((len(messages), len(task.hypotheses)), fill, dtype=float)
+        for row, msg in enumerate(messages):
+            ll[row, int(msg.text.split("=")[1])] = 0.0
+        return ll
+
+    class _HardReceiver:
+        name = "naive_literal"
+
+        def log_likelihoods(self, task, messages, _transcript):
+            return _oracle(task, messages, -np.inf)
+
+    class _SoftReceiver:
+        name = "exact_decoder"
+
+        def log_likelihoods(self, task, messages, _transcript):
+            return _oracle(task, messages, -30.0)
+
+    class _FakeBackend:
+        def __init__(self, **_kwargs):
+            pass
+
+        def tokenizer(self):
+            return object()
+
+    monkeypatch.setattr(measure_exp, "VLLMBackend", _FakeBackend)
+    monkeypatch.setattr(
+        measure_exp,
+        "build_receivers",
+        lambda *_args, **_kwargs: {
+            "naive_literal": _HardReceiver(),
+            "exact_decoder": _SoftReceiver(),
+        },
+    )
+    monkeypatch.setattr(
+        measure_exp,
+        "batch_invariance_err",
+        lambda *_args, **_kwargs: {"repeat_rel_err": 0.0, "single_rel_err": 0.0},
+    )
+    monkeypatch.setattr(measure_exp, "validate_prompts", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        measure_exp.HydraConfig,
+        "get",
+        lambda: SimpleNamespace(runtime=SimpleNamespace(output_dir=str(output))),
+    )
+
+    cfg = OmegaConf.create(
+        {
+            "draws_dir": str(source),
+            "seed": 0,
+            "receivers": ["naive_literal", "exact_decoder"],
+            "engine": {
+                "model": "test-model",
+                "max_model_len": 1024,
+                "gpu_memory_utilization": 0.9,
+                "enforce_eager": True,
+                "batch_invariant": False,
+            },
+            "dialogue": {"max_tokens": 64, "budget": None},
+            "pragmatic": {
+                "samples": 2,
+                "smoothing": 0.5,
+                "calibrate": True,
+                "fit_draws_dir": None,
+            },
+        }
+    )
+    measure_exp.main.__wrapped__(cfg)
+
+    sum_df = pl.read_parquet(output / "summary.parquet")
+    hard = sum_df.filter(pl.col("receiver") == "naive_literal")
+    assert hard["scale_invariant"].all()
+    for row in hard.iter_rows(named=True):
+        assert row["calibrated_bits"] == pytest.approx(row["bits"])
+        assert row["calibrated_bits_per_token"] == pytest.approx(row["bits_per_token"])
+        assert row["calibrated_accuracy"] == pytest.approx(row["accuracy"])
+        assert row["beta"] is None
+
+    soft = sum_df.filter(pl.col("receiver") == "exact_decoder")
+    assert not soft["scale_invariant"].any()
+    assert soft["beta"].null_count() == 0
+
+    dec_df = pl.read_parquet(output / "decisions.parquet")
+    hard_dec = dec_df.filter(pl.col("receiver") == "naive_literal")
+    assert hard_dec["calibrated_decision"].to_list() == hard_dec["decision"].to_list()
+
+    meta = json.loads((output / "metadata.json").read_text())
+    hard_meta = meta["pooled_calibration"]["naive_literal"]
+    assert hard_meta["scale_invariant"] is True
+    assert hard_meta["calibrated_bits"] == pytest.approx(hard_meta["raw_bits"])
+    assert hard_meta["calibrated_accuracy"] == pytest.approx(hard_meta["raw_accuracy"])
+    # the schema does not change shape with the branch taken
+    assert set(hard_meta) == set(meta["pooled_calibration"]["exact_decoder"])
+
+    # no pragmatic receiver ran, so there is no split to report
+    assert meta["pooled_gains"] == {}

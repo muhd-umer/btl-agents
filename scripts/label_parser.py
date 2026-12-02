@@ -203,6 +203,31 @@ def ruled_out_rate(stated: np.ndarray, allowed: np.ndarray) -> float:
     return float(np.any(stated & ~allowed, axis=1).mean())
 
 
+def mention_rates(stated: np.ndarray, allowed: np.ndarray) -> tuple[float, float]:
+    """Rates at which a message states a fact its briefing holds, and one it does not.
+
+    One observation per (message, fact) pair, which is the event the margin map fits as
+    rate_in and rate_out. `ruled_out_rate` counts a different thing: it asks whether a message
+    stated any out-of-briefing fact at all, so it compounds this rate over the facts the
+    briefing leaves out and comes out several times larger
+
+    Args:
+        stated: boolean (M, |P|) parses
+        allowed: boolean (M, |P|) facts the message's own briefing contains
+
+    Returns:
+        The in-briefing and out-of-briefing mention rates
+
+    Raises:
+        ValueError: on a shape mismatch, or if every cell falls on one side
+    """
+    if stated.shape != allowed.shape:
+        raise ValueError(f"{stated.shape} parses but {allowed.shape} briefings")
+    if allowed.all() or not allowed.any():
+        raise ValueError("every labelled cell is on one side of the briefing")
+    return float(stated[allowed].mean()), float(stated[~allowed].mean())
+
+
 def validate_labels(records: Sequence[dict], tasks: Sequence[Task]) -> None:
     """Verify saved labels align with the loaded tasks."""
     for row in records:
@@ -236,8 +261,8 @@ def evaluate(args) -> None:
     """Score the parser against the labels.
 
     The margin map is fitted on draws whose briefings are known, so the labels are held out.
-    The rate at which a labelled message states a fact outside its own briefing is the
-    measured truth behind the fitted rate_out
+    The per-fact rate at which a labelled message states a fact outside its own briefing is
+    the measured truth behind the fitted rate_out
     """
     records = json.loads(args.out.read_text())
     if not records:
@@ -286,9 +311,19 @@ def evaluate(args) -> None:
         overall["recommendation"],
         overall["stance"],
     )
+    label_in, label_out = mention_rates(label, allowed)
+    parser_in, parser_out = mention_rates(margin > 0.0, allowed)
     log.info(
-        "messages stating a fact outside their own briefing: %.1f%% by the labels, %.1f%% by "
-        "the parser; the first is what a fitted rate_out should land near",
+        "per-fact mention rate in briefing: %.1f%% by the labels, %.1f%% by the parser; "
+        "outside it: %.2f%% and %.2f%%, the pair measure.py reports as rate_in and rate_out",
+        100.0 * label_in,
+        100.0 * parser_in,
+        100.0 * label_out,
+        100.0 * parser_out,
+    )
+    log.info(
+        "messages stating any fact outside their own briefing: %.1f%% by the labels, %.1f%% "
+        "by the parser; this is the share the naive receiver drops",
         100.0 * ruled_out_rate(label, allowed),
         100.0 * ruled_out_rate(margin > 0.0, allowed),
     )

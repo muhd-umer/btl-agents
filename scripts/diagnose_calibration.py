@@ -17,6 +17,7 @@ if str(ROOT) not in sys.path:
 from btl.metrics.information import (
     NATS_PER_BIT,
     entropy_vs_log_loss,
+    is_scale_invariant,
     is_temperature_scalable,
     loto_temperature_scale,
     posterior_probabilities,
@@ -101,7 +102,16 @@ def summarize_block(
         **ranks,
     }
 
-    if is_temperature_scalable(log_scores):
+    if is_scale_invariant(log_scores):
+        record.update(
+            {
+                "cal_bits": raw_bits,
+                "cal_delta": None if raw_bits is None else 0.0,
+                "cal_gap": raw_cal["gap"],
+                "cal_ece": raw_cal["ece"],
+            }
+        )
+    elif is_temperature_scalable(log_scores):
         scaled, per_task_beta = loto_temperature_scale(
             log_scores, truth, log_prior, task_ids
         )

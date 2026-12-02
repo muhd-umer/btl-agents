@@ -8,6 +8,7 @@ from btl.metrics.information import (
     entropy_vs_log_loss,
     fit_inverse_temperature,
     gains,
+    is_scale_invariant,
     is_temperature_scalable,
     loto_temperature_scale,
     null_information,
@@ -229,3 +230,36 @@ def test_exact_decoder_retokenize_scores_message_text():
     backend_no_eos = FakeBackend(NoEosTokenizer())
     ExactDecoder(backend_no_eos, retokenize=True).log_likelihoods(task, [stopped], ())
     assert backend_no_eos.seen_spans[0] == [ord("h"), ord("i")]
+
+
+def test_scale_invariance_separates_a_hard_model_from_an_unfittable_one():
+    """A 0/-inf model needs no tilt, so its calibrated estimate is its raw one exactly.
+
+    It cannot be temperature scaled either, and conflating the two reasons is what left the
+    naive receiver with a null calibrated bit count beside a copied calibrated accuracy.
+    """
+    prior = uniform_prior(4)
+    hard = np.where(
+        np.eye(3, 4, dtype=bool) | np.eye(3, 4, k=1, dtype=bool), 0.0, -np.inf
+    )
+    assert is_scale_invariant(hard)
+    assert not is_temperature_scalable(hard)
+    for beta in (0.01, 1.0, 100.0):
+        assert recovered_information(beta * hard, np.array([0, 1, 2]), prior).bits == (
+            pytest.approx(recovered_information(hard, np.array([0, 1, 2]), prior).bits)
+        )
+
+    # a surviving spread among the finite entries is neither invariant nor fittable
+    mixed = np.array([[0.0, -1.0, -np.inf, -np.inf], [0.0, -2.0, -np.inf, -np.inf]])
+    assert not is_scale_invariant(mixed)
+    assert not is_temperature_scalable(mixed)
+
+    flat = np.zeros((3, 4))
+    assert is_scale_invariant(flat)
+    assert is_scale_invariant(np.full((2, 4), -np.inf))
+    assert not is_scale_invariant(np.array([[0.0, 1.0], [0.0, 0.0]]))
+
+    with pytest.raises(ValueError, match="positive infinity"):
+        is_scale_invariant(np.array([[np.inf, 0.0]]))
+    with pytest.raises(ValueError, match="2D"):
+        is_scale_invariant(np.zeros(4))

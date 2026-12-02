@@ -338,6 +338,33 @@ def is_temperature_scalable(log_scores: np.ndarray) -> bool:
     return bool(np.ptp(log_scores, axis=1).max() > 0.0)
 
 
+def is_scale_invariant(log_scores: np.ndarray) -> bool:
+    """Whether every positive tilt of these scores leaves the posterior unchanged.
+
+    A hard 0/-inf model is the case that arises here: beta scales 0 to 0 and -inf to -inf, so
+    the tilt cancels in the normalization and the calibrated estimate is the raw one exactly.
+    Such a receiver cannot be temperature scaled, but it needs no scaling either
+
+    Args:
+        log_scores: (S, |H|) log likelihoods in nats
+
+    Returns:
+        True when the finite entries of every row are equal
+
+    Raises:
+        ValueError: if log_scores is not 2D or contains a positive infinity
+    """
+    if log_scores.ndim != 2:
+        raise ValueError(f"log_scores must be 2D, got shape {log_scores.shape}")
+    if np.any(log_scores == np.inf):
+        raise ValueError("log_scores must not contain a positive infinity")
+    for row in log_scores:
+        finite = row[np.isfinite(row)]
+        if finite.size and np.ptp(finite) != 0.0:
+            return False
+    return True
+
+
 def fit_inverse_temperature(
     log_scores: np.ndarray, true_index: np.ndarray, log_prior: np.ndarray
 ) -> float:

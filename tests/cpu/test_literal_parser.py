@@ -380,3 +380,23 @@ def test_label_parser_measures_the_rate_rate_out_is_meant_to_estimate():
     assert lp.ruled_out_rate(allowed, allowed) == 0.0
     with pytest.raises(ValueError, match="parses but"):
         lp.ruled_out_rate(stated[:2], allowed)
+
+
+def test_label_parser_cell_rates_are_not_the_per_message_ruled_out_rate():
+    """rate_out is a per-fact rate; the per-message rate compounds it over the facts a
+    briefing leaves out, so comparing the fit against the wrong one overstates it."""
+    lp = _load_label_parser_module()
+
+    allowed = np.array([[True, False, False, False], [True, True, False, False]])
+    stated = np.array([[True, True, False, False], [True, False, True, True]])
+
+    rate_in, rate_out = lp.mention_rates(stated, allowed)
+    assert rate_in == pytest.approx(2.0 / 3.0)
+    assert rate_out == pytest.approx(3.0 / 5.0)
+    # every message states something out of briefing, yet only 3 of 5 such cells are stated
+    assert lp.ruled_out_rate(stated, allowed) == pytest.approx(1.0)
+
+    with pytest.raises(ValueError, match="parses but"):
+        lp.mention_rates(stated[:1], allowed)
+    with pytest.raises(ValueError, match="one side"):
+        lp.mention_rates(stated, np.ones_like(allowed, dtype=bool))

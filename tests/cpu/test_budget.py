@@ -233,3 +233,26 @@ def test_calibrated_counts_match_thresholded_ones_when_the_parser_is_certain():
 
     np.testing.assert_allclose(hard_tables.mention, soft_tables.mention, atol=1e-12)
     np.testing.assert_allclose(np.exp(hard_mention_logs(draws)[0]), draws.astype(float))
+
+
+def test_margin_calibration_flags_the_facts_whose_rates_sit_on_a_ridge():
+    """A fitted rate is only an estimate where the margin moved the map. Averaging the flat
+    facts in with the rest reports a mention rate the data never constrained."""
+    import numpy as np
+
+    from btl.receivers.parse import fit_margin_calibration
+
+    rng = np.random.default_rng(3)
+    _, membership, margins = simulate_mention_draws(rng, facts=4, held=2)
+    # a fifth fact whose margin is constant, so no slope can separate its holders
+    membership = np.hstack([membership, membership[:, :1]])
+    margins = np.hstack([margins, np.zeros((len(margins), 1))])
+
+    fitted = fit_margin_calibration(margins, membership)
+    dead = fitted.unidentified()
+
+    assert dead.tolist() == [False, False, False, False, True]
+    assert fitted.spread[-1] == pytest.approx(0.0)
+    assert np.all(fitted.spread[:-1] > 1.0)
+    # the live facts still recover the rates they were simulated from
+    assert fitted.rate_out[~dead].mean() == pytest.approx(0.02, abs=0.02)
