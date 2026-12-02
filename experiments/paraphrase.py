@@ -13,6 +13,7 @@ from btl.env.dialogue import validate_prompts
 from btl.lm.backend import VLLMBackend
 from btl.metrics.information import (
     entropy_vs_log_loss,
+    beta_unidentified,
     is_temperature_scalable,
     loto_temperature_scale,
     priors_match,
@@ -270,16 +271,27 @@ def main(cfg: DictConfig) -> None:
                     scaled, truth_arr, log_prior
                 )
                 betas = list(per_task_beta.values())
+                pinned = [b for b in betas if beta_unidentified(b)]
                 block.update(
                     {
                         "beta_mean": float(np.mean(betas)),
                         "beta_min": float(np.min(betas)),
                         "beta_max": float(np.max(betas)),
+                        "beta_unidentified": len(pinned),
                         "calibrated_bits": cal_bits,
                         "calibrated_entropy": cal_entropy,
                         "calibrated_log_loss": cal_log_loss,
                     }
                 )
+                if pinned:
+                    log.warning(
+                        "%s: %d of %d held-out tilts sat at an end of the search range; "
+                        "the calibrated %.3f bits rest on that bound, not on the evidence",
+                        label,
+                        len(pinned),
+                        len(betas),
+                        cal_bits,
+                    )
             result[label] = block
         result["raw_form_bits"] = (
             result["fluent"]["raw_bits"] - result["flat"]["raw_bits"]

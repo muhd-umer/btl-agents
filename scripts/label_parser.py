@@ -192,7 +192,7 @@ def ruled_out_rate(stated: np.ndarray, allowed: np.ndarray) -> float:
     message costs far more than a missed fact, which only makes the estimate looser
 
     Args:
-        stated: boolean (M, |P|) parses at some threshold
+        stated: boolean (M, |P|) parses
         allowed: boolean (M, |P|) facts the message's own briefing actually contains
 
     Returns:

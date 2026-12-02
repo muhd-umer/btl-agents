@@ -226,7 +226,7 @@ def fit_margin_calibration(
 
 
 def hard_mention_logs(stated: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """The same pair for a thresholded parse, where every fact is certain.
+    """The same pair for a parse read off the argmax, where every fact is certain.
 
     Args:
         stated: boolean (M, |P|) parses

@@ -658,6 +658,7 @@ def main(cfg: DictConfig) -> None:
                 },
             }
 
+            per_task_beta: dict[int, float] = {}
             if is_temperature_scalable(all_scores):
                 raw_entropy, raw_log_loss = entropy_vs_log_loss(
                     all_scores, all_truth, shared_prior
@@ -768,6 +769,19 @@ def main(cfg: DictConfig) -> None:
                             receiver_rows, "calibrated_mean_regret"
                         ),
                     }
+                )
+            pinned = [
+                index
+                for index, beta in per_task_beta.items()
+                if beta_unidentified(beta)
+            ]
+            if pinned:
+                log.warning(
+                    "%s: the held-out tilt sat at an end of the search range for task(s) %s; "
+                    "those folds trained on separable scores, so their calibrated bits rest "
+                    "on the bound rather than on the evidence",
+                    name,
+                    ", ".join(str(index) for index in sorted(pinned)),
                 )
             log.info(
                 "pooled  %-18s raw %s -> cal %s bits (LOTO beta %s)  acc %s -> %s  "

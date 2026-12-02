@@ -103,7 +103,7 @@ class LiteralParser:
     def fact_margins(self, task: Task, messages: Sequence[str]) -> np.ndarray:
         """Evidence that each private fact was stated, as log p(Yes) - log p(No).
 
-        Thresholding this at zero is the same as answering the question
+        Its sign is the answer the model would give; its size is how sure it is
 
         Args:
             task: the instance

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import warnings
 from pathlib import Path
@@ -1018,3 +1019,132 @@ def test_measure_reports_scale_invariant_receivers_as_calibrated_not_uncalibrate
 
     # no pragmatic receiver ran, so there is no split to report
     assert meta["pooled_gains"] == {}
+
+
+def test_measure_warns_when_a_held_out_tilt_sits_on_the_search_bound(
+    tmp_path: Path, monkeypatch, caplog
+):
+    """A fold trained on separable scores drives beta to the ceiling, and the bits it then
+    reports are the bound, not a measurement. It has to say so rather than hide in a column.
+    """
+    source = tmp_path / "sample"
+    output = tmp_path / "measure"
+    source.mkdir()
+    output.mkdir()
+
+    rng = np.random.default_rng(7)
+    tasks = [generate_task(rng), generate_task(rng)]
+    save_tasks(source / "tasks.json", tasks)
+    save_metadata(source / "metadata.json", {"model": "test-model"})
+
+    draws: list[Draw] = []
+    for t_idx, task in enumerate(tasks):
+        for speaker in range(task.num_agents):
+            draws.append(
+                Draw(
+                    task=t_idx,
+                    kind="dialogue",
+                    index=speaker,
+                    speaker=speaker,
+                    hypothesis=task.briefings[speaker],
+                    seed=speaker,
+                    prompt_hash="h",
+                    generation=Generation(
+                        token_ids=(1, 2),
+                        text=f"{t_idx}:{task.briefings[speaker]}",
+                        finish_reason="stop",
+                        cumulative_logprob=-1.0,
+                    ),
+                )
+            )
+        for sample_idx in range(8):
+            h = sample_idx % len(task.hypotheses)
+            draws.append(
+                Draw(
+                    task=t_idx,
+                    kind="estimator",
+                    index=sample_idx,
+                    speaker=-1,
+                    hypothesis=h,
+                    seed=sample_idx,
+                    prompt_hash="h",
+                    generation=Generation(
+                        token_ids=(4, 5),
+                        text=f"{t_idx}:{h}",
+                        finish_reason="stop",
+                        cumulative_logprob=-1.0,
+                    ),
+                )
+            )
+    save_draws(source / "draws.parquet", draws)
+
+    class _SeparableOnTask0Receiver:
+        """Task 0 separates the truth cleanly; task 1 barely does."""
+
+        name = "exact_decoder"
+
+        def log_likelihoods(self, task, messages, _transcript):
+            ll = np.zeros((len(messages), len(task.hypotheses)), dtype=float)
+            for row, msg in enumerate(messages):
+                origin, true_h = msg.text.split(":")
+                ll[row] = -8.0 if origin == "0" else -0.02
+                ll[row, int(true_h)] = 0.0
+            return ll
+
+    class _FakeBackend:
+        def __init__(self, **_kwargs):
+            pass
+
+        def tokenizer(self):
+            return object()
+
+    monkeypatch.setattr(measure_exp, "VLLMBackend", _FakeBackend)
+    monkeypatch.setattr(
+        measure_exp,
+        "build_receivers",
+        lambda *_args, **_kwargs: {"exact_decoder": _SeparableOnTask0Receiver()},
+    )
+    monkeypatch.setattr(
+        measure_exp,
+        "batch_invariance_err",
+        lambda *_args, **_kwargs: {"repeat_rel_err": 0.0, "single_rel_err": 0.0},
+    )
+    monkeypatch.setattr(measure_exp, "validate_prompts", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        measure_exp.HydraConfig,
+        "get",
+        lambda: SimpleNamespace(runtime=SimpleNamespace(output_dir=str(output))),
+    )
+
+    cfg = OmegaConf.create(
+        {
+            "draws_dir": str(source),
+            "seed": 0,
+            "receivers": ["exact_decoder"],
+            "engine": {
+                "model": "test-model",
+                "max_model_len": 1024,
+                "gpu_memory_utilization": 0.9,
+                "enforce_eager": True,
+                "batch_invariant": False,
+            },
+            "dialogue": {"max_tokens": 64, "budget": None},
+            "pragmatic": {
+                "samples": 2,
+                "smoothing": 0.5,
+                "calibrate": True,
+                "fit_draws_dir": None,
+            },
+        }
+    )
+    with caplog.at_level(logging.WARNING, logger="btl.measure"):
+        measure_exp.main.__wrapped__(cfg)
+
+    assert "sat at an end of the search range" in caplog.text
+
+    sum_df = pl.read_parquet(output / "summary.parquet").filter(
+        pl.col("receiver") == "exact_decoder"
+    )
+    assert sum_df["beta_unidentified"].any()
+    meta = json.loads((output / "metadata.json").read_text())
+    assert meta["pooled_calibration"]["exact_decoder"]["beta_unidentified"] >= 1
