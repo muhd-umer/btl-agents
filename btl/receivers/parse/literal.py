@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -32,14 +33,31 @@ STANCE_QUESTION = (
 VERDICTS = ("Yes", "No")
 
 
+@dataclass(frozen=True)
+class FieldScores:
+    """What the parser reads off a batch of messages, before any decision rule is applied.
+
+    Scoring is the expensive part and every decision rule over it is pure numpy, so one pass
+    serves the parse, the calibrated read and any sweep over either
+
+    Attributes:
+        margins: (M, |P|) log p(Yes) - log p(No) per private fact, in nats
+        recommendation: (M, K + 1) score per option, last entry none
+        stance: (M, K, |STANCES|) score per stance on each option
+    """
+
+    margins: np.ndarray
+    recommendation: np.ndarray
+    stance: np.ndarray
+
+
 class LiteralParser:
     """L(m) by scoring each candidate answer to a question about the message."""
 
     name = "literal"
 
-    def __init__(self, backend: LMBackend, threshold: float = 0.0) -> None:
+    def __init__(self, backend: LMBackend) -> None:
         self.backend = backend
-        self.threshold = threshold
 
     def _prefix(self, prompt: str) -> list[int]:
         return self.backend.tokenizer().apply_chat_template(
@@ -82,8 +100,7 @@ class LiteralParser:
     def fact_margins(self, task: Task, messages: Sequence[str]) -> np.ndarray:
         """Evidence that each private fact was stated, as log p(Yes) - log p(No).
 
-        Thresholding this at zero is the same as answering the question; a lower threshold
-        trades the precision of that answer for recall
+        Thresholding this at zero is the same as answering the question
 
         Args:
             task: the instance
@@ -100,11 +117,24 @@ class LiteralParser:
         )
         return scores[:, :, 0] - scores[:, :, 1]
 
-    def parse(self, task: Task, messages: Sequence[str]) -> list[Literal]:
-        if not messages:
-            return []
-        tokenizer = self.backend.tokenizer()
+    def score(self, task: Task, messages: Sequence[str]) -> FieldScores:
+        """Read every field off each message, with no decision rule applied.
+
+        Args:
+            task: the instance
+            messages: message texts to parse
+
+        Returns:
+            Per-field scores, one row per message
+        """
         pool = private_facts(task)
+        if not messages:
+            return FieldScores(
+                margins=np.empty((0, len(pool)), dtype=float),
+                recommendation=np.empty((0, task.num_options + 1), dtype=float),
+                stance=np.empty((0, task.num_options, len(STANCES)), dtype=float),
+            )
+        tokenizer = self.backend.tokenizer()
         encode = lambda text: tokenizer.encode(
             text, add_special_tokens=False
         )  # noqa: E731
@@ -160,31 +190,57 @@ class LiteralParser:
             + len(answers)
             + task.num_options * len(STANCES) * 2
         )
-        parsed = []
+        margins, recommendation, stance = [], [], []
         for index in range(len(messages)):
             block = scores[index * per_message : (index + 1) * per_message]
             cut = len(pool) * len(VERDICTS)
             facts = np.asarray(block[:cut]).reshape(len(pool), len(VERDICTS))
-            choice = int(np.argmax(block[cut : cut + len(answers)]))
-            raw_stance_scores = np.asarray(block[cut + len(answers) :]).reshape(
+            margins.append(facts[:, 0] - facts[:, 1])
+            recommendation.append(np.asarray(block[cut : cut + len(answers)]))
+            raw = np.asarray(block[cut + len(answers) :]).reshape(
                 task.num_options, len(STANCES), 2
             )
-            stance_scores = np.logaddexp(
-                raw_stance_scores[:, :, 0], raw_stance_scores[:, :, 1]
-            )
-            parsed.append(
-                validate(
-                    Literal(
-                        facts=tuple(
-                            bool(v)
-                            for v in (facts[:, 0] - facts[:, 1] > self.threshold)
-                        ),
-                        recommendation=(
-                            NO_RECOMMENDATION if choice == task.num_options else choice
-                        ),
-                        stances=tuple(int(s) for s in stance_scores.argmax(axis=1)),
+            stance.append(np.logaddexp(raw[:, :, 0], raw[:, :, 1]))
+        return FieldScores(
+            margins=np.stack(margins),
+            recommendation=np.stack(recommendation),
+            stance=np.stack(stance),
+        )
+
+    def decide(self, task: Task, scores: FieldScores) -> list[Literal]:
+        """Read every field at the parser's own most probable answer.
+
+        Each field takes the argmax of the question it was scored on, a positive margin for
+        the two-way fact question. The naive receiver and the paraphrase agreement check read
+        this; the pragmatic receiver reads calibrated log odds
+
+        Args:
+            task: the instance
+            scores: output of `score`
+
+        Returns:
+            One parsed literal per scored message
+        """
+        stated = scores.margins > 0.0
+        choices = scores.recommendation.argmax(axis=1)
+        stances = scores.stance.argmax(axis=2)
+        return [
+            validate(
+                Literal(
+                    facts=tuple(bool(v) for v in stated[row]),
+                    recommendation=(
+                        NO_RECOMMENDATION
+                        if int(choices[row]) == task.num_options
+                        else int(choices[row])
                     ),
-                    task,
-                )
+                    stances=tuple(int(v) for v in stances[row]),
+                ),
+                task,
             )
-        return parsed
+            for row in range(len(stated))
+        ]
+
+    def parse(self, task: Task, messages: Sequence[str]) -> list[Literal]:
+        if not messages:
+            return []
+        return self.decide(task, self.score(task, messages))

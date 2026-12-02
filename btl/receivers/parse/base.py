@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from typing import Protocol
 
 import numpy as np
+from scipy.optimize import minimize
+from scipy.special import expit
 
 from btl.types import Task
 
@@ -46,6 +48,174 @@ def private_facts(task: Task) -> tuple[int, ...]:
     """
     shared = set(task.shared)
     return tuple(index for index in range(len(task.facts)) if index not in shared)
+
+
+def mention_logs(log_odds: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Both branches of a calibrated mention probability, in logs.
+
+    Each branch is taken from the log odds directly rather than through the probability, which
+    keeps a confident read finite instead of sending one branch to minus infinity
+
+    Args:
+        log_odds: (M, |P|) calibrated log odds that each fact was stated, in nats
+
+    Returns:
+        log p(stated) and log p(not stated), each (M, |P|)
+    """
+    log_odds = np.asarray(log_odds, dtype=float)
+    return -np.logaddexp(0.0, -log_odds), -np.logaddexp(0.0, log_odds)
+
+
+@dataclass(frozen=True)
+class MarginCalibration:
+    """Map from a parser margin to the log odds that the message stated the fact.
+
+    A margin is an uncalibrated score, so the map carries a gain and a shift and both are
+    fitted. The family holds every fixed cut as its large-slope limit
+
+    Attributes:
+        slope: (|P|,) per-fact scaling of the margin
+        offset: (|P|,) per-fact shift in nats
+        rate_in: (|P|,) fitted rate a holder states the fact at, kept for reporting only
+        rate_out: (|P|,) fitted rate a non-holder states it at, likewise
+    """
+
+    slope: np.ndarray
+    offset: np.ndarray
+    rate_in: np.ndarray
+    rate_out: np.ndarray
+
+    def log_odds(self, margins: np.ndarray) -> np.ndarray:
+        """Map raw margins onto calibrated log odds that the fact was stated.
+
+        Args:
+            margins: (M, |P|) parser log odds in nats
+
+        Returns:
+            An array of the same shape, in nats
+        """
+        margins = np.asarray(margins, dtype=float)
+        if margins.ndim != 2 or margins.shape[1] != self.slope.shape[0]:
+            raise ValueError(
+                f"margins {margins.shape} do not match a calibration of "
+                f"{self.slope.shape[0]} facts"
+            )
+        return self.slope[None, :] * margins + self.offset[None, :]
+
+
+def _fact_calibration(
+    margins: np.ndarray, membership: np.ndarray, prior: float
+) -> tuple[float, float, float, float]:
+    """Joint maximum likelihood for one fact's margin map and its two mention rates.
+
+    Whether a message stated the fact is never observed, but whether its speaker held it is.
+    A holder states it at rate_in and a non-holder at rate_out, which makes p(held | margin) a
+    function of all four and identifies them from membership alone. The two rates are what
+    keep the map pointed at the mention event, a silent holder being a holder all the same.
+    rate_out sits below rate_in by construction, ruling out the mirrored solution
+
+    Args:
+        margins: (N,) parser log odds for one fact
+        membership: (N,) whether each draw's speaker held it
+        prior: fraction of hypotheses containing it
+
+    Returns:
+        slope, offset, rate_in and rate_out
+
+    Raises:
+        RuntimeError: if no restart converges
+    """
+
+    def unpack(theta: np.ndarray) -> tuple[float, float, float, float]:
+        slope, offset, gap, out = theta
+        rate_out = float(expit(out))
+        return slope, offset, rate_out + (1.0 - rate_out) * float(expit(gap)), rate_out
+
+    def nll(theta: np.ndarray) -> float:
+        slope, offset, rate_in, rate_out = unpack(theta)
+        stated = expit(slope * margins + offset)
+        held = prior * (rate_in * stated + (1.0 - rate_in) * (1.0 - stated))
+        other = (1.0 - prior) * (rate_out * stated + (1.0 - rate_out) * (1.0 - stated))
+        posterior = np.clip(held / (held + other), 1e-12, 1.0 - 1e-12)
+        return -float(
+            np.mean(
+                membership * np.log(posterior)
+                + (1.0 - membership) * np.log1p(-posterior)
+            )
+        )
+
+    best = None
+    for start in ([1.0, 0.0, 0.5, -3.0], [0.3, 0.0, 2.0, -2.0], [3.0, 0.0, 0.0, -4.0]):
+        result = minimize(
+            nll,
+            np.array(start),
+            method="L-BFGS-B",
+            bounds=[(0.0, None), (None, None), (-12.0, 12.0), (-12.0, 12.0)],
+        )
+        if result.success and (best is None or result.fun < best.fun):
+            best = result
+    if best is None:
+        raise RuntimeError("no margin-calibration restart converged for this fact")
+    return unpack(best.x)
+
+
+def fit_margin_calibration(
+    margins: np.ndarray, membership: np.ndarray
+) -> MarginCalibration:
+    """Fit the margin map per fact on draws whose briefings are known by construction.
+
+    Args:
+        margins: (N, |P|) parser log odds over the calibration draws
+        membership: (N, |P|) whether the speaker of each draw held each fact
+
+    Returns:
+        The fitted per-fact map
+
+    Raises:
+        ValueError: on a shape mismatch, an empty draw set, or a fact every draw shares
+    """
+    margins = np.asarray(margins, dtype=float)
+    membership = np.asarray(membership, dtype=bool)
+    if margins.shape != membership.shape:
+        raise ValueError(
+            f"margins {margins.shape} do not align with membership {membership.shape}"
+        )
+    if margins.ndim != 2 or margins.shape[0] == 0:
+        raise ValueError("margin calibration needs at least one draw")
+
+    facts = margins.shape[1]
+    fitted = np.empty((facts, 4))
+    for fact in range(facts):
+        held = membership[:, fact]
+        if held.all() or not held.any():
+            which = "every" if held.all() else "no"
+            raise ValueError(
+                f"fact {fact} is held by {which} calibration draw, so its margin carries no "
+                "membership signal to fit"
+            )
+        fitted[fact] = _fact_calibration(
+            margins[:, fact], held.astype(float), float(held.mean())
+        )
+    return MarginCalibration(
+        slope=fitted[:, 0],
+        offset=fitted[:, 1],
+        rate_in=fitted[:, 2],
+        rate_out=fitted[:, 3],
+    )
+
+
+def hard_mention_logs(stated: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The same pair for a thresholded parse, where every fact is certain.
+
+    Args:
+        stated: boolean (M, |P|) parses
+
+    Returns:
+        log p(stated) and log p(not stated), each 0 or -inf
+    """
+    stated = np.asarray(stated, dtype=bool)
+    log_stated = np.where(stated, 0.0, -np.inf)
+    return log_stated, np.where(stated, -np.inf, 0.0)
 
 
 def stated_facts(

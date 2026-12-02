@@ -15,9 +15,6 @@ task:
   briefing_sizes: [2, 3]
   margin: 1.0
 
-parser:
-  threshold: -8.25
-
 paraphrase:
   temperature: 0.0
 

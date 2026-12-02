@@ -16,7 +16,11 @@ from btl.receivers.parse import (
     NO_RECOMMENDATION,
     STANCES,
     Literal,
+    MarginCalibration,
     Parser,
+    fit_margin_calibration,
+    hard_mention_logs,
+    mention_logs,
     private_facts,
 )
 from btl.records import load_draws, save_draws
@@ -41,11 +45,27 @@ class LiteralModel:
     weights: tuple[float, float, float] = (1.0, 1.0, 1.0)
 
 
+def _mix(log_stated, log_absent, if_stated, if_absent):
+    """Marginalize a two-branch log likelihood over whether the fact was stated.
+
+    Args:
+        log_stated: log p(fact stated)
+        log_absent: log p(fact not stated)
+        if_stated: log likelihood given it was stated
+        if_absent: log likelihood given it was not
+
+    Returns:
+        The marginal log likelihood
+    """
+    return np.logaddexp(log_stated + if_stated, log_absent + if_absent)
+
+
 def _log_likelihood_components(
     mention: np.ndarray,
     recommendation_table: np.ndarray,
     stance_table: np.ndarray,
-    stated: np.ndarray,
+    log_stated: np.ndarray,
+    log_absent: np.ndarray,
     recommendation: np.ndarray,
     stance: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -54,8 +74,11 @@ def _log_likelihood_components(
     options = stance_table.shape[1]
     with np.errstate(divide="ignore", invalid="ignore"):
         present, absent = np.log(mention), np.log1p(-mention)
-        ll_mention = np.where(
-            stated[:, None, :], present[None, :, :], absent[None, :, :]
+        ll_mention = _mix(
+            log_stated[:, None, :],
+            log_absent[:, None, :],
+            present[None, :, :],
+            absent[None, :, :],
         ).sum(axis=2)
         ll_rec = np.log(recommendation_table.T[recommendation])
         ll_stance = np.zeros((len(recommendation), hypotheses), dtype=float)
@@ -72,6 +95,7 @@ def fit(
     samples: int,
     smoothing: float,
     calibrate: bool = True,
+    mention_log_probs: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> LiteralModel:
     """Tabulate q(l | h, w), counting each field separately for every hypothesis.
 
@@ -90,13 +114,20 @@ def fit(
         samples: draws per hypothesis
         smoothing: additive prior on each count
         calibrate: whether to fit LOO block weights on the simulated draws
+        mention_log_probs: (log p(stated), log p(not stated)) from a calibrated read; when
+            given, counts become expected counts and `stated` is ignored
 
     Returns:
         The counted tables and calibrated block weights
     """
     hypotheses, options, alpha = len(task.hypotheses), task.num_options, smoothing
     contains = fact_matrix(task)
-    fact_counts = stated.reshape(hypotheses, samples, -1).sum(1)
+    if mention_log_probs is None:
+        log_stated, log_absent = hard_mention_logs(stated)
+    else:
+        log_stated, log_absent = mention_log_probs
+    stated_prob = np.exp(log_stated)
+    fact_counts = stated_prob.reshape(hypotheses, samples, -1).sum(1)
     p_in = (fact_counts + alpha) / (samples + 2 * alpha)
     absent = ~contains
     absent_draws = absent.sum(axis=0) * samples
@@ -124,7 +155,13 @@ def fit(
         draw_idx = np.arange(n)
 
         ll_mention, ll_rec, ll_stance = _log_likelihood_components(
-            mention, rec_table, stance_table, stated, recommendation, stance
+            mention,
+            rec_table,
+            stance_table,
+            log_stated,
+            log_absent,
+            recommendation,
+            stance,
         )
 
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -141,14 +178,14 @@ def fit(
                 ll_stance_loo += np.log(p_stance_loo)
             ll_stance[draw_idx, true_h] = ll_stance_loo
 
-            stated_f = stated.astype(float)
+            stated_f = stated_prob
             contains_i = contains[true_h]
             p_in_i = p_in[true_h]
             p_in_loo = (fact_counts[true_h] - stated_f + alpha) / (
                 samples - 1 + 2 * alpha
             )
-            old_in = np.where(stated, np.log(p_in_i), np.log1p(-p_in_i))
-            new_in = np.where(stated, np.log(p_in_loo), np.log1p(-p_in_loo))
+            old_in = _mix(log_stated, log_absent, np.log(p_in_i), np.log1p(-p_in_i))
+            new_in = _mix(log_stated, log_absent, np.log(p_in_loo), np.log1p(-p_in_loo))
             delta_in = np.where(contains_i, new_in - old_in, 0.0).sum(axis=1)
             ll_mention[draw_idx, true_h] += delta_in
 
@@ -160,10 +197,15 @@ def fit(
                 / np.where(denom_out_loo[None, :] > 0, denom_out_loo[None, :], 1.0),
                 0.5,
             )
-            old_out = np.where(
-                stated, np.log(p_out[None, :]), np.log1p(-p_out[None, :])
+            old_out = _mix(
+                log_stated,
+                log_absent,
+                np.log(p_out[None, :]),
+                np.log1p(-p_out[None, :]),
             )
-            new_out = np.where(stated, np.log(p_out_loo), np.log1p(-p_out_loo))
+            new_out = _mix(
+                log_stated, log_absent, np.log(p_out_loo), np.log1p(-p_out_loo)
+            )
             delta_out = np.where(absent_i, new_out - old_out, 0.0)
             ll_mention = ll_mention + delta_out @ absent.T.astype(float)
 
@@ -328,7 +370,27 @@ class PragmaticLiteral:
         self.calibrate = calibrate
         self.fit_draws_dir = fit_draws_dir
         self.budget = budget
-        self._cache: dict[tuple[str, tuple[str, ...]], LiteralModel] = {}
+        self._cache: dict[
+            tuple[str, tuple[str, ...]], tuple[LiteralModel, MarginCalibration]
+        ] = {}
+
+    def read(self, task: Task, texts: Sequence[str], calibration: MarginCalibration):
+        """Turn message texts into the fields the tables are fitted and scored on.
+
+        Args:
+            task: the instance
+            texts: message texts
+            calibration: the margin map fitted on this task's draws
+
+        Returns:
+            (log p(stated), log p(not stated)), recommendation codes, and stances
+        """
+        scores = self.parser.score(task, list(texts))
+        return (
+            mention_logs(calibration.log_odds(scores.margins)),
+            scores.recommendation.argmax(axis=1),
+            scores.stance.argmax(axis=2),
+        )
 
     def fit_draws(self, task: Task, transcript: Sequence[str]) -> list[Draw]:
         """Draw `samples` messages from every hypothesis, reusing any already saved to disk.
@@ -394,53 +456,62 @@ class PragmaticLiteral:
 
         return [saved[slot] for slot in wanted]
 
-    def model(self, task: Task, transcript: Sequence[str]) -> LiteralModel:
-        """Fit q(l | h, w) by drawing `samples` messages from every hypothesis.
+    def fitted(
+        self, task: Task, transcript: Sequence[str]
+    ) -> tuple[LiteralModel, MarginCalibration]:
+        """Fit the margin map and q(l | h, w) from one pass over this task's draws.
+
+        The draws come from hypotheses chosen here, so which facts each speaker held is known
+        by construction, and the margin map needs no other label
 
         Args:
             task: the instance
             transcript: the dialogue so far, which the sender conditions on
 
         Returns:
-            The fitted tables
+            The fitted tables and the margin map they were counted under
         """
         key = (task.digest, tuple(transcript))
         if key in self._cache:
             return self._cache[key]
 
         drafts = [d.generation for d in self.fit_draws(task, transcript)]
-        stated, recommendation, stance = encode(
-            self.parser.parse(task, [draft.text for draft in drafts]), task
-        )
+        scores = self.parser.score(task, [draft.text for draft in drafts])
+        membership = np.repeat(fact_matrix(task), self.samples, axis=0)
+        calibration = fit_margin_calibration(scores.margins, membership)
 
-        fitted = fit(
-            stated,
-            recommendation,
-            stance,
+        model = fit(
+            None,
+            scores.recommendation.argmax(axis=1),
+            scores.stance.argmax(axis=2),
             task,
             self.samples,
             self.smoothing,
             calibrate=self.calibrate,
+            mention_log_probs=mention_logs(calibration.log_odds(scores.margins)),
         )
 
-        self._cache[key] = fitted
-        return fitted
+        self._cache[key] = (model, calibration)
+        return model, calibration
+
+    def model(self, task: Task, transcript: Sequence[str]) -> LiteralModel:
+        return self.fitted(task, transcript)[0]
 
     def log_likelihoods(
         self, task: Task, messages: Sequence[Generation], transcript: Sequence[str]
     ) -> np.ndarray:
         if not messages:
             return np.empty((0, len(task.hypotheses)), dtype=float)
-        fitted = self.model(task, transcript)
-        stated, recommendation, stance = encode(
-            self.parser.parse(task, [message.text for message in messages]), task
+        fitted, calibration = self.fitted(task, transcript)
+        mention_log_probs, recommendation, stance = self.read(
+            task, [message.text for message in messages], calibration
         )
 
         ll_mention, ll_rec, ll_stance = _log_likelihood_components(
             fitted.mention,
             fitted.recommendation,
             fitted.stance,
-            stated,
+            *mention_log_probs,
             recommendation,
             stance,
         )

@@ -199,7 +199,7 @@ def test_parse_recovers_facts_recommendations_and_stances(task):
     assert parsed == [expected_a, expected_b]
 
 
-def test_fact_threshold_controls_fact_flags_and_matches_fact_margins(task):
+def test_fact_flags_cut_at_the_parsers_own_argmax_and_match_fact_margins(task):
     pool = private_facts(task)
     fact_texts = [task.fact_text(index) for index in pool]
     margins = np.linspace(-2.0, 2.0, len(pool))
@@ -212,17 +212,14 @@ def test_fact_threshold_controls_fact_flags_and_matches_fact_margins(task):
             return float(margins[fact_idx]) if candidate == "Yes" else 0.0
         return -0.5 if candidate in ("None", "neutral") else -2.0
 
-    parser_default = LiteralParser(StubBackend(score_fn), threshold=0.0)
-    computed_margins = parser_default.fact_margins(task, ["Some message"])
+    parser = LiteralParser(StubBackend(score_fn))
+    computed_margins = parser.fact_margins(task, ["Some message"])
     np.testing.assert_allclose(computed_margins, margins[None, :])
 
-    parsed_default = parser_default.parse(task, ["Some message"])[0]
-    assert parsed_default.facts == tuple(bool(m > 0.0) for m in margins)
-
-    parser_relaxed = LiteralParser(StubBackend(score_fn), threshold=-1.0)
-    parsed_relaxed = parser_relaxed.parse(task, ["Some message"])[0]
-    assert parsed_relaxed.facts == tuple(bool(m > -1.0) for m in margins)
-    assert sum(parsed_relaxed.facts) > sum(parsed_default.facts)
+    # the cut is log p(Yes) > log p(No) and nothing else; no constant is tunable here
+    parsed = parser.parse(task, ["Some message"])[0]
+    assert parsed.facts == tuple(bool(m > 0.0) for m in margins)
+    assert not hasattr(parser, "threshold")
 
 
 def test_parse_returns_python_bools_json_serializable(task):
@@ -281,40 +278,12 @@ def test_label_parser_direct_cli_importable_and_exposes_flags():
     )
     assert result.returncode == 0, result.stderr
     for flag in (
-        "--threshold",
         "--gpu-memory-utilization",
         "--max-model-len",
         "--enforce-eager",
         "--no-enforce-eager",
     ):
         assert flag in result.stdout
-
-
-def test_label_parser_threshold_selection_breaks_f1_ties_without_fp_bias():
-    lp = _load_label_parser_module()
-    assert min(lp.THRESHOLDS) == pytest.approx(-30.0)
-    assert max(lp.THRESHOLDS) == pytest.approx(15.0)
-
-    # Case 1: F1 tie with different precision (t=-2 gives P=0.5, R=1.0, F1=2/3;
-    # t=+1 gives P=1.0, R=0.5, F1=2/3). Should prefer higher-precision threshold.
-    truth = np.array([[True, True, False, False]])
-    margins = np.array([[2.0, 0.0, -1.0, -1.0]])
-    chosen, scored = lp.select_threshold(truth, margins, thresholds=(-2.0, 1.0))
-    assert chosen == pytest.approx(1.0)
-    assert scored["precision"] == pytest.approx(1.0)
-
-    # Case 2: Plateau with identical F1=1.0 and precision=1.0 across [-2.0, +1.75].
-    # Should pick the plateau midpoint rather than the leftmost edge (-2.0).
-    plateau_truth = np.array([[True, False]])
-    plateau_margins = np.array([[2.0, -2.0]])
-    grid = tuple(float(t) for t in np.arange(-4.0, 4.01, 0.25))
-    chosen_plateau, plateau_scored = lp.select_threshold(
-        plateau_truth, plateau_margins, thresholds=grid
-    )
-    assert plateau_scored["f1"] == pytest.approx(1.0)
-    assert plateau_scored["precision"] == pytest.approx(1.0)
-    assert chosen_plateau > -2.0
-    assert chosen_plateau == pytest.approx(0.0)
 
 
 def test_label_parser_validate_labels_checks_digest_and_lengths():
@@ -364,54 +333,16 @@ def test_label_parser_validate_labels_checks_digest_and_lengths():
         lp.validate_labels(wrong_stances, tasks)
 
 
-def test_label_parser_threshold_selection_stays_at_the_label_ruled_out_floor():
+def test_label_parser_measures_the_rate_rate_out_is_meant_to_estimate():
+    """The labels are held out, so their job is to supply the one number the calibration
+    estimates blind: how often a message states a fact its speaker never held."""
     lp = _load_label_parser_module()
 
-    # dropping to -4 catches a real fact 2 on message 0 and raises F1, but also invents fact 1
-    # on message 1, which that briefing does not contain and the labels do not state
-    truth = np.array([[True, True, True, False], [True, False, False, False]])
-    allowed = np.array([[True, True, True, False], [True, False, False, False]])
-    margins = np.array([[5.0, 5.0, -3.0, -20.0], [5.0, -3.0, -20.0, -20.0]])
-    grid = (-4.0, -2.0)
+    allowed = np.array([[True, False], [True, True], [False, True]])
+    # only the first message claims a fact its briefing lacks
+    stated = np.array([[True, True], [True, False], [False, True]])
 
-    assert lp.ruled_out_rate(truth, allowed) == 0.0
-
-    unconstrained, unconstrained_scored = lp.select_threshold(
-        truth, margins, thresholds=grid
-    )
-    assert unconstrained == pytest.approx(-4.0)
-    assert lp.ruled_out_rate(margins > unconstrained, allowed) == pytest.approx(0.5)
-
-    chosen, scored = lp.select_threshold(
-        truth, margins, allowed=allowed, thresholds=grid
-    )
-    assert chosen == pytest.approx(-2.0)
-    assert scored["f1"] < unconstrained_scored["f1"]
-    assert lp.ruled_out_rate(margins > chosen, allowed) == 0.0
-
-
-def test_label_parser_threshold_selection_tolerates_hallucinations_the_labels_record():
-    lp = _load_label_parser_module()
-
-    # message 1 states a fact outside its own briefing, so the labels themselves rule it out;
-    # reading it correctly cannot be penalised, and the floor is 50% rather than zero
-    truth = np.array([[True, True, False], [True, True, False]])
-    allowed = np.array([[True, True, False], [True, False, False]])
-    margins = np.array([[5.0, 5.0, -20.0], [5.0, -3.0, -10.0]])
-
-    assert lp.ruled_out_rate(truth, allowed) == pytest.approx(0.5)
-    chosen, scored = lp.select_threshold(
-        truth, margins, allowed=allowed, thresholds=(-4.0, -2.0)
-    )
-    assert chosen == pytest.approx(-4.0)
-    assert scored["f1"] == pytest.approx(1.0)
-
-
-def test_label_parser_threshold_selection_raises_when_nothing_is_feasible():
-    lp = _load_label_parser_module()
-    truth = np.array([[True, False]])
-    allowed = np.array([[True, False]])
-    margins = np.array([[5.0, 5.0]])
-
-    with pytest.raises(ValueError, match="rules the true briefing out on more than"):
-        lp.select_threshold(truth, margins, allowed=allowed, thresholds=(-1.0, 0.0))
+    assert lp.ruled_out_rate(stated, allowed) == pytest.approx(1.0 / 3.0)
+    assert lp.ruled_out_rate(allowed, allowed) == 0.0
+    with pytest.raises(ValueError, match="parses but"):
+        lp.ruled_out_rate(stated[:2], allowed)

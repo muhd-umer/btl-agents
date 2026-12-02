@@ -184,9 +184,6 @@ def field_scores(rows: list[tuple[dict, object]]) -> dict[str, float]:
     }
 
 
-THRESHOLDS = tuple(float(t) for t in np.arange(-30.0, 15.01, 0.25))
-
-
 def fact_scores(truth: np.ndarray, predicted: np.ndarray) -> dict[str, float]:
     """Precision, recall and F1 for the fact field.
 
@@ -226,66 +223,6 @@ def ruled_out_rate(stated: np.ndarray, allowed: np.ndarray) -> float:
     return float(np.any(stated & ~allowed, axis=1).mean())
 
 
-def select_threshold(
-    truth: np.ndarray,
-    margins: np.ndarray,
-    allowed: np.ndarray | None = None,
-    thresholds: Sequence[float] = THRESHOLDS,
-) -> tuple[float, dict[str, float]]:
-    """Choose the fact-margin threshold maximizing F1 without ruling out more than the labels do.
-
-    F1 weighs a false positive like a false negative, but a false positive can rule the true
-    briefing out and cost the whole sample. Senders do hallucinate facts they were never given,
-    so some messages rule their own briefing out however well they are read; the floor is what a
-    parser that reproduced the labels exactly would rule out. Passing `allowed` restricts the
-    search to thresholds that stay at that floor and picks by F1 inside the feasible set, rather
-    than taking the most permissive feasible threshold, which would maximize the false positives
-    that still corrupt the mention table without ruling anything further out
-
-    Breaks F1 ties by choosing the highest-precision threshold, and when precision also ties
-    on a plateau chooses the plateau midpoint rather than the leftmost false-positive-prone edge
-
-    Args:
-        truth: boolean (M, |P|) labels
-        margins: (M, |P|) fact log odds in nats
-        allowed: boolean (M, |P|) facts each message's own briefing contains, or None to
-            select on F1 alone
-        thresholds: candidate thresholds to search
-
-    Returns:
-        The chosen threshold and its scores
-
-    Raises:
-        ValueError: if every candidate rules out more than the labels do
-    """
-    if not thresholds:
-        raise ValueError("thresholds must be non-empty")
-    candidates = [
-        (float(threshold), fact_scores(truth, margins > threshold))
-        for threshold in sorted(thresholds)
-    ]
-    if allowed is not None:
-        floor = ruled_out_rate(truth, allowed)
-        candidates = [
-            item
-            for item in candidates
-            if ruled_out_rate(margins > item[0], allowed) <= floor
-        ]
-        if not candidates:
-            raise ValueError(
-                f"every candidate threshold rules the true briefing out on more than the "
-                f"{floor:.1%} of messages the labels already do; the parser cannot be "
-                f"calibrated on these labels"
-            )
-    best_f1 = max(scored["f1"] for _, scored in candidates)
-    f1_tied = [item for item in candidates if abs(item[1]["f1"] - best_f1) <= 1e-12]
-    best_precision = max(scored["precision"] for _, scored in f1_tied)
-    prec_tied = [
-        item for item in f1_tied if abs(item[1]["precision"] - best_precision) <= 1e-12
-    ]
-    return prec_tied[len(prec_tied) // 2]
-
-
 def validate_labels(records: Sequence[dict], tasks: Sequence[Task]) -> None:
     """Verify saved labels align with the loaded tasks."""
     for row in records:
@@ -316,24 +253,17 @@ def validate_labels(records: Sequence[dict], tasks: Sequence[Task]) -> None:
 
 
 def evaluate(args) -> None:
-    """Score the parser against the labels and choose the fact threshold on held-out tasks.
+    """Score the parser against the labels.
 
-    The threshold trades the precision of the stated-or-not answer for its recall, so it is
-    picked on one half of the tasks and reported on the other
+    The margin map is fitted on draws whose briefings are known, so the labels are held out.
+    The rate at which a labelled message states a fact outside its own briefing is the
+    measured truth behind the fitted rate_out
     """
     records = json.loads(args.out.read_text())
     if not records:
         raise ValueError(f"{args.out} holds no labels; run without --evaluate first")
     tasks = load_tasks(Path(args.draws) / "tasks.json")
     validate_labels(records, tasks)
-
-    task_ids = sorted({row["task"] for row in records})
-    half = len(task_ids) // 2
-    if half == 0:
-        raise ValueError(
-            "need at least two tasks of labels to split selection from reporting"
-        )
-    select_on, report_on = set(task_ids[:half]), set(task_ids[half:])
 
     from btl.lm.backend import VLLMBackend
 
@@ -343,103 +273,44 @@ def evaluate(args) -> None:
         gpu_memory_utilization=args.gpu_memory_utilization,
         enforce_eager=args.enforce_eager,
     )
-    parser = LiteralParser(backend, threshold=args.threshold)
+    parser = LiteralParser(backend)
 
     briefed = {
         (draw.task, draw.kind, draw.index): draw.hypothesis
         for draw in load_draws(Path(args.draws) / "draws.parquet")
     }
 
-    rows, margins, labels, owners, briefings = [], [], [], [], []
-    for index in task_ids:
+    rows, margins, labels, briefings = [], [], [], []
+    for index in sorted({row["task"] for row in records}):
         block = [row for row in records if row["task"] == index]
         texts = [row["text"] for row in block]
         rows += list(zip(block, parser.parse(tasks[index], texts)))
         margins.append(parser.fact_margins(tasks[index], texts))
         labels.append(np.array([row["facts"] for row in block], dtype=bool))
-        owners += [index] * len(block)
-        contains = fact_matrix(tasks[index])
         briefings.append(
-            contains[
+            fact_matrix(tasks[index])[
                 [briefed[(row["task"], row["kind"], row["index"])] for row in block]
             ]
         )
 
     margin = np.concatenate(margins)
     label = np.concatenate(labels)
-    owner = np.array(owners)
     allowed = np.concatenate(briefings)
 
     overall = field_scores(rows)
     log.info(
-        "at the configured threshold %+.2f: facts F1 %.3f (P %.3f R %.3f)  recommendation %.3f  stance %.3f",
-        args.threshold,
+        "at the parser argmax: facts F1 %.3f (P %.3f R %.3f)  recommendation %.3f  stance %.3f",
         overall["facts"],
         overall["facts_precision"],
         overall["facts_recall"],
         overall["recommendation"],
         overall["stance"],
     )
-
-    log.info("threshold sweep, selection tasks %s:", sorted(select_on))
-    picked = np.isin(owner, list(select_on))
-    chosen, best_scored = select_threshold(
-        label[picked], margin[picked], allowed=allowed[picked], thresholds=THRESHOLDS
-    )
-    best = best_scored["f1"]
-    for threshold in THRESHOLDS:
-        if abs(threshold % 1.0) < 1e-9:
-            stated = margin[picked] > threshold
-            scored = fact_scores(label[picked], stated)
-            log.info(
-                "  %+5.1f  P %.3f  R %.3f  F1 %.3f  ruled out %.0f%%",
-                threshold,
-                scored["precision"],
-                scored["recall"],
-                scored["f1"],
-                100.0 * ruled_out_rate(stated, allowed[picked]),
-            )
-
-    held = np.isin(owner, list(report_on))
-    at_configured = fact_scores(label[held], margin[held] > args.threshold)
-    at_chosen = fact_scores(label[held], margin[held] > chosen)
-    held_ruled_out = ruled_out_rate(margin[held] > chosen, allowed[held])
-    held_floor = ruled_out_rate(label[held], allowed[held])
     log.info(
-        "labels themselves rule the briefing out on %.0f%% of selection and %.0f%% of "
-        "reporting messages, which is the floor no threshold can beat",
-        100.0 * ruled_out_rate(label[picked], allowed[picked]),
-        100.0 * held_floor,
-    )
-    if held_ruled_out > held_floor:
-        log.warning(
-            "threshold %+.2f stays at the label floor on the selection tasks but rules out "
-            "%.0f%% of reporting-task messages against a %.0f%% floor; it does not generalize",
-            chosen,
-            100.0 * held_ruled_out,
-            100.0 * held_floor,
-        )
-    log.info(
-        "chosen threshold %+.2f (selection F1 %.3f); on reporting tasks %s:",
-        chosen,
-        best,
-        sorted(report_on),
-    )
-    log.info(
-        "  %+5.2f  P %.3f  R %.3f  F1 %.3f  ruled out %.0f%%",
-        args.threshold,
-        at_configured["precision"],
-        at_configured["recall"],
-        at_configured["f1"],
-        100.0 * ruled_out_rate(margin[held] > args.threshold, allowed[held]),
-    )
-    log.info(
-        "  %+5.2f  P %.3f  R %.3f  F1 %.3f  ruled out %.0f%%",
-        chosen,
-        at_chosen["precision"],
-        at_chosen["recall"],
-        at_chosen["f1"],
-        100.0 * held_ruled_out,
+        "messages stating a fact outside their own briefing: %.1f%% by the labels, %.1f%% by "
+        "the parser; the first is what a fitted rate_out should land near",
+        100.0 * ruled_out_rate(label, allowed),
+        100.0 * ruled_out_rate(margin > 0.0, allowed),
     )
 
 
@@ -464,7 +335,6 @@ def main() -> None:
         "--evaluate", action="store_true", help="score the parser instead of labelling"
     )
     parser.add_argument("--model", default="Qwen/Qwen3-4B")
-    parser.add_argument("--threshold", type=float, default=0.0)
     parser.add_argument("--gpu-memory-utilization", type=float, default=0.6)
     parser.add_argument("--max-model-len", type=int, default=4096)
     parser.add_argument(

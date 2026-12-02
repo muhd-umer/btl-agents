@@ -10,6 +10,24 @@ from scipy.special import logsumexp
 
 log = logging.getLogger(__name__)
 
+LOG_BETA_BOUNDS = (-9.2, 2.3)
+
+
+def beta_unidentified(beta: float, atol: float = 1e-3) -> bool:
+    """Whether a fitted tilt sits at an end of the search range.
+
+    Args:
+        beta: a fitted inverse temperature
+        atol: tolerance in log beta
+
+    Returns:
+        True when the supremum was not attained inside the range
+    """
+    lower, upper = LOG_BETA_BOUNDS
+    log_beta = float(np.log(beta))
+    return min(log_beta - lower, upper - log_beta) < atol
+
+
 NATS_PER_BIT = float(np.log(2.0))
 
 
@@ -357,7 +375,7 @@ def fit_inverse_temperature(
         log_z = logsumexp(scaled, axis=1)
         return float(-np.mean(scaled[rows, true_index] - log_z))
 
-    lower, upper = -9.2, 2.3
+    lower, upper = LOG_BETA_BOUNDS
     result = minimize_scalar(nll, bounds=(lower, upper), method="bounded")
     if not result.success:
         raise RuntimeError(

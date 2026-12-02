@@ -10,7 +10,7 @@ from btl.metrics.information import entropy_vs_log_loss
 from btl.receivers.base import fact_matrix
 from btl.receivers.exact import ExactDecoder, retokenize_span
 from btl.receivers.naive import NaiveLiteral
-from btl.receivers.parse import STANCES, private_facts, stated_facts
+from btl.receivers.parse import hard_mention_logs, STANCES, private_facts, stated_facts
 from btl.receivers.pragmatic import (
     LiteralModel,
     PragmaticLiteral,
@@ -172,7 +172,7 @@ def test_loo_calibration_reduces_overconfidence_on_coupled_blocks():
             model.mention,
             model.recommendation,
             model.stance,
-            test_s,
+            *hard_mention_logs(test_s),
             test_r,
             test_st,
         )
@@ -265,7 +265,7 @@ def test_vectorized_loo_matches_bruteforce_reference():
             mention_i,
             rec_i,
             st_i,
-            stated[i : i + 1],
+            *hard_mention_logs(stated[i : i + 1]),
             recommendation[i : i + 1],
             stance[i : i + 1],
         )
@@ -362,3 +362,50 @@ def test_retokenize_span_immediate_eos_vs_empty_length():
         retokenize_span(MiniTokenizer(eos_token_id=99), empty_truncated)
     with pytest.raises(ValueError, match="empty token span"):
         retokenize_span(MiniTokenizer(eos_token_id=None), immediate_stop)
+
+
+def test_fitted_calibration_aligns_with_the_hypothesis_each_draw_came_from():
+    """The whole fit rests on those by-construction labels lining up with the draws, so a
+    parser that reads the briefing must return a positive slope on every fact and a mention
+    table that separates held facts from unheld ones."""
+    from btl.receivers.parse import LiteralParser
+    from tests.cpu.test_literal_parser import StubBackend
+
+    task = generate_task(np.random.default_rng(0))
+    pool = private_facts(task)
+    fact_texts = {task.fact_text(index) for index in pool}
+
+    def score_fn(prompt: str, candidate: str) -> float:
+        if "Does the message state this?" not in prompt:
+            return -0.5 if candidate in ("None", "neutral") else -2.0
+        message, _, rest = prompt.partition('\n\nStatement: "')
+        statement = rest.split('"\n\n')[0]
+        assert statement in fact_texts
+        # noisy on purpose: a separable parser would drive the slope to the optimiser bound
+        # and tell us nothing about whether the labels were aligned
+        jitter = 2.0 * (hash((statement, len(message))) % 7 - 3) / 3.0
+        present = statement in message
+        return (3.0 if present else -3.0) + jitter if candidate == "Yes" else 0.0
+
+    class DrawBackend(StubBackend):
+        def generate(self, prompts, max_tokens, seeds, temperature=1.0):
+            # the message is the prompt, so it carries exactly the briefing it was drawn from
+            return [
+                Generation(
+                    token_ids=tuple(prompt),
+                    text=self.tokenizer().decode_one(prompt).removeprefix("prompt:"),
+                    finish_reason="stop",
+                    cumulative_logprob=0.0,
+                )
+                for prompt in prompts
+            ]
+
+    backend = DrawBackend(score_fn)
+    receiver = PragmaticLiteral(
+        backend, LiteralParser(backend), max_tokens=32, samples=2, calibrate=False
+    )
+    model, calibration = receiver.fitted(task, ())
+
+    assert np.all(calibration.slope > 0.0)
+    contains = fact_matrix(task)
+    assert model.mention[contains].mean() > model.mention[~contains].mean()

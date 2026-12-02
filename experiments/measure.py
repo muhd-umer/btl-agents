@@ -15,6 +15,7 @@ from btl.inference.posterior import DegeneratePosterior, decisions
 from btl.lm.backend import VLLMBackend
 from btl.metrics.cost import bits_per_token
 from btl.metrics.information import (
+    beta_unidentified,
     entropy_vs_log_loss,
     gains,
     is_temperature_scalable,
@@ -166,7 +167,7 @@ def compute_pooled_gains(
 def build_receivers(
     cfg: DictConfig, backend: VLLMBackend, retokenize_exact: bool = False
 ) -> dict:
-    parser = LiteralParser(backend, threshold=cfg.parser.threshold)
+    parser = LiteralParser(backend)
     fit_draws_dir = (
         None
         if cfg.pragmatic.fit_draws_dir is None
@@ -227,10 +228,10 @@ def main(cfg: DictConfig) -> None:
         )
         if {"naive_literal", "pragmatic_literal"} & set(cfg.receivers):
             log.warning(
-                "running literal receivers under mismatched model %s with parser.threshold=%.2f "
-                "(re-calibrate threshold for this model if needed)",
+                "running literal receivers under mismatched model %s; the margin map is "
+                "refitted per task so no parser constant carries over, but the parse itself "
+                "is this model's",
                 cfg.engine.model,
-                cfg.parser.threshold,
             )
 
     backend = VLLMBackend(
@@ -299,6 +300,7 @@ def main(cfg: DictConfig) -> None:
                 "calibrated_bits": 0.0,
                 "calibrated_bits_per_token": 0.0,
                 "beta": None,
+                "beta_unidentified": None,
                 "calibrated_accuracy": prior_accuracy,
                 "top1": None,
                 "top5": None,
@@ -379,6 +381,7 @@ def main(cfg: DictConfig) -> None:
                     "calibrated_bits": None,
                     "calibrated_bits_per_token": None,
                     "beta": None,
+                    "beta_unidentified": None,
                     "calibrated_accuracy": accuracy,
                     "top1": ranks["top1"],
                     "top5": ranks["top5"],
@@ -504,6 +507,7 @@ def main(cfg: DictConfig) -> None:
                     ).bits
                     row = row_lookup[(index, name)]
                     row["beta"] = beta
+                    row["beta_unidentified"] = beta_unidentified(beta)
                     row["calibrated_bits"] = task_cal_bits
                     row["calibrated_bits_per_token"] = bits_per_token(
                         task_cal_bits, all_lengths[mask]
@@ -543,6 +547,9 @@ def main(cfg: DictConfig) -> None:
                         "beta_mean": float(np.mean(betas)),
                         "beta_min": float(np.min(betas)),
                         "beta_max": float(np.max(betas)),
+                        "beta_unidentified": int(
+                            sum(beta_unidentified(b) for b in betas)
+                        ),
                         "per_task_beta": {str(k): v for k, v in per_task_beta.items()},
                         "calibrated_bits": cal_info.bits,
                         "calibrated_bits_per_token": bits_per_token(

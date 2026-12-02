@@ -78,7 +78,7 @@ def main(cfg: DictConfig) -> None:
         seed=cfg.seed,
     )
     decoder = ExactDecoder(backend, retokenize=mismatched, budget=cfg.dialogue.budget)
-    parser = LiteralParser(backend, threshold=cfg.parser.threshold)
+    parser = LiteralParser(backend)
 
     rows, summary = [], []
     for index, task in enumerate(tasks):
