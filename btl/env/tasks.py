@@ -32,6 +32,10 @@ def uninformed_decision(task: Task) -> list[int]:
 
 def hidden_profile_holds(task: Task, briefings: tuple[int, ...], margin: float) -> bool:
     """The four conditions that make a profile hidden rather than merely noisy.
+
+    The public facts decide an option on their own, the pooled facts decide a different one,
+    no agent reaches the pooled answer from its own briefing, and neither does the prior
+
     Args:
         task: the instance, whose own briefings are ignored (its best_option is only
             checked when briefings matches task.briefings)
