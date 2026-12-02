@@ -115,6 +115,8 @@ def reconstruct_stated_facts(
 # resolution far below anything a probability here means before they are ranked
 AUROC_DECIMALS = 12
 
+MIN_BASELINE_PAIRS = 20
+
 
 def compute_auroc(labels: np.ndarray, scores: np.ndarray) -> float | None:
     """Exact rank-based AUROC with average tie handling.
@@ -134,6 +136,27 @@ def compute_auroc(labels: np.ndarray, scores: np.ndarray) -> float | None:
         return None
     ranks = rankdata(np.round(s, AUROC_DECIMALS))
     return float((ranks[y].sum() - n_pos * (n_pos + 1) / 2.0) / (n_pos * n_neg))
+
+
+def conditional_fact_baseline(
+    labels: np.ndarray, facts: np.ndarray, fallback: np.ndarray
+) -> np.ndarray:
+    """Per-fact rate at which a speaker held a fact its message did not state.
+
+    Args:
+        labels: (N,) whether the speaker held each evaluated fact
+        facts: (N,) which fact each pair refers to
+        fallback: (N,) prior used where a fact has too few pairs to estimate from
+
+    Returns:
+        An (N,) baseline aligned with labels
+    """
+    baseline = np.asarray(fallback, dtype=float).copy()
+    for fact in np.unique(facts):
+        rows = facts == fact
+        if rows.sum() >= MIN_BASELINE_PAIRS:
+            baseline[rows] = float(labels[rows].mean())
+    return baseline
 
 
 def summarize_unmentioned_pairs(
@@ -330,6 +353,7 @@ def analyze_run(
             all_probs: list[float] = []
             all_priors: list[float] = []
             all_buckets: list[str] = []
+            all_facts: list[int] = []
             valid_samples = 0
 
             for row_idx in range(len(truth)):
@@ -359,6 +383,7 @@ def analyze_run(
                 for f_idx in range(len(stated_mask)):
                     if stated_mask[f_idx]:
                         continue
+                    all_facts.append(f_idx)
                     all_labels.append(bool(true_mask[f_idx]))
                     all_probs.append(float(fact_probs[f_idx]))
                     all_priors.append(float(p0_vec[f_idx]))
@@ -367,6 +392,16 @@ def analyze_run(
             labels_arr = np.array(all_labels, dtype=bool)
             probs_arr = np.array(all_probs, dtype=float)
             priors_arr = np.array(all_priors, dtype=float)
+            # score against p(X_f | f not stated), not the unconditional p(X_f). Staying
+            # silent about a fact is itself evidence against holding it, so the
+            # unconditional prior credits a receiver for the selection effect of having
+            # conditioned on non-mention, which on this task family is worth a factor of
+            # two or more
+            priors_arr = conditional_fact_baseline(
+                np.array(all_labels, dtype=bool),
+                np.array(all_facts, dtype=int),
+                priors_arr,
+            )
             buckets_arr = np.array(all_buckets, dtype=object)
 
             overall_rows.append(

@@ -189,3 +189,26 @@ def test_reconstruction_refuses_scores_that_are_not_a_hard_support():
     stated, valid = uf.reconstruct_stated_facts(hard, fact_inc)
     assert valid[0]
     np.testing.assert_array_equal(stated[0], [True, False])
+
+
+def test_recovery_is_scored_against_the_non_mention_baseline():
+    """Silence about a fact is already evidence against holding it. Scoring recovery against
+    the unconditional prior would credit a receiver for that selection effect rather than for
+    anything it read off the message."""
+    rng = np.random.default_rng(0)
+    facts = np.repeat(np.arange(8), 40)
+    labels = rng.random(facts.size) < 0.17
+    prior = np.full(facts.size, 1.0 / 3.0)
+
+    baseline = uf.conditional_fact_baseline(labels, facts, prior)
+
+    assert baseline.mean() == pytest.approx(0.17, abs=0.05)
+    assert baseline.mean() < prior.mean() / 1.5
+
+    # a fact with too few pairs to estimate from keeps the prior rather than a noisy rate
+    sparse_facts = np.zeros(uf.MIN_BASELINE_PAIRS - 1, dtype=int)
+    sparse_labels = np.ones(sparse_facts.size, dtype=bool)
+    kept = uf.conditional_fact_baseline(
+        sparse_labels, sparse_facts, np.full(sparse_facts.size, 1.0 / 3.0)
+    )
+    np.testing.assert_allclose(kept, 1.0 / 3.0)
