@@ -12,6 +12,8 @@ eval/
 logs/
 # data/
 tex/
+.marlowe_env/
+.sherlock_env/
 
 # C extensions
 *.so
