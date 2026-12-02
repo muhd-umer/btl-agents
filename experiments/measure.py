@@ -518,6 +518,18 @@ def main(cfg: DictConfig) -> None:
                 ),
                 matched_suffix,
             )
+            for label, value in (
+                ("pragmatic", split["pragmatic_gain"]),
+                ("form", split["form_gain"]),
+            ):
+                if value is not None and value < 0.0:
+                    log.warning(
+                        "task %d  %s gain is %+.3f bits; the receivers are out of order, "
+                        "which means a weaker observation model scored above a stronger one",
+                        index,
+                        label,
+                        value,
+                    )
 
     def _mean_nonnull(rows_for_receiver: list[dict], key: str) -> float | None:
         values = [float(r[key]) for r in rows_for_receiver if r[key] is not None]
