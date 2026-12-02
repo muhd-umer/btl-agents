@@ -551,3 +551,28 @@ def test_modal_app_supports_baselines_command(monkeypatch):
             "engine.model=Qwen/Qwen3-4B",
         ]
     ]
+
+
+def test_structured_mode_refuses_a_temperature_it_cannot_apply():
+    """Structured responses decode greedily, so a configured temperature would be written
+    into the run metadata without ever reaching the sampler."""
+    task = generate_task(np.random.default_rng(0))
+    with pytest.raises(ValueError, match="decodes greedily"):
+        evaluate_baselines(
+            _ExplodingBackend(), [task], [[]], mode="structured", temperature=0.7
+        )
+    with pytest.raises(ValueError, match="decodes greedily"):
+        evaluate_task_baselines(
+            _ExplodingBackend(), task, [], mode="structured", temperature=0.7
+        )
+
+
+class _ExplodingBackend:
+    def tokenizer(self):
+        raise AssertionError("validation must happen before any backend work")
+
+    def generate(self, *args, **kwargs):
+        raise AssertionError("validation must happen before any backend work")
+
+    def generate_structured(self, *args, **kwargs):
+        raise AssertionError("validation must happen before any backend work")

@@ -174,3 +174,18 @@ def test_analyze_run_recovers_unmentioned_facts_and_supports_mismatch_sibling(
     assert mis_res["overall"][0]["receiver"] == "exact_decoder"
     assert mis_res["overall"][0]["auroc"] == pytest.approx(1.0)
     assert mis_res["overall"][0]["separation"] > 0.0
+
+
+def test_reconstruction_refuses_scores_that_are_not_a_hard_support():
+    """The reconstruction reads naive_literal's 0/-inf support. Handed graded scores it would
+    find every hypothesis consistent and silently report that nothing was stated."""
+    fact_inc = np.array([[True, False], [False, True], [True, True]])
+    graded = np.array([[0.0, -0.5, -2.0]])
+
+    with pytest.raises(ValueError, match="not the 0/-inf support"):
+        uf.reconstruct_stated_facts(graded, fact_inc)
+
+    hard = np.array([[0.0, -np.inf, 0.0]])
+    stated, valid = uf.reconstruct_stated_facts(hard, fact_inc)
+    assert valid[0]
+    np.testing.assert_array_equal(stated[0], [True, False])

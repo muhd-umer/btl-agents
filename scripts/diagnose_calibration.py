@@ -25,6 +25,7 @@ from btl.metrics.information import (
     recovered_information,
     reliability_diagram,
 )
+from btl.reporting import fmt
 
 console = Console()
 
@@ -119,12 +120,6 @@ def summarize_block(
             }
         )
     return record
-
-
-def fmt(value: float | None, spec: str = ".3f", fallback: str = "—") -> str:
-    if value is None or (isinstance(value, float) and np.isnan(value)):
-        return fallback
-    return format(value, spec)
 
 
 def render_table(title: str, records: list[dict], max_bits: float) -> None:

@@ -26,6 +26,7 @@ from btl.metrics.information import (
 from btl.receivers.base import fact_matrix
 from btl.receivers.parse.base import private_facts
 from btl.records import load_tasks
+from btl.reporting import fmt
 
 console = Console()
 
@@ -89,6 +90,12 @@ def reconstruct_stated_facts(
     if naive_log_scores.shape[1] != fact_inc.shape[0]:
         raise ValueError(
             f"hypothesis count mismatch: {naive_log_scores.shape[1]} vs {fact_inc.shape[0]}"
+        )
+    finite = naive_log_scores[np.isfinite(naive_log_scores)]
+    if finite.size and not np.allclose(finite, finite[0]):
+        raise ValueError(
+            "naive_literal scores vary across surviving hypotheses, so they are not the 0/-inf "
+            "support this reconstruction reads; it would silently return no stated facts"
         )
     n_samples = naive_log_scores.shape[0]
     n_priv = fact_inc.shape[1]
@@ -397,12 +404,6 @@ def analyze_run(
     }
 
 
-def _fmt(value: float | None, spec: str = ".3f", fallback: str = "—") -> str:
-    if value is None or (isinstance(value, float) and np.isnan(value)):
-        return fallback
-    return format(value, spec)
-
-
 def render_tables(result: dict) -> None:
     overall_table = Table(
         title=f"Unmentioned Private Fact Recovery ({Path(result['run_dir']).name})"
@@ -426,14 +427,14 @@ def render_tables(result: dict) -> None:
             label,
             str(r["valid_samples"]),
             f"{r['n_pairs']} ({r['n_true']}/{r['n_false']})",
-            _fmt(r["base_rate"], ".3f"),
-            _fmt(r["mean_p_true"], ".3f"),
-            _fmt(r["mean_p_false"], ".3f"),
-            _fmt(r["separation"], "+.3f"),
-            _fmt(r["auroc"], ".3f"),
-            _fmt(r["brier"], ".4f"),
-            _fmt(r["brier_skill"], "+.3f"),
-            _fmt(r["binary_bits"], "+.3f"),
+            fmt(r["base_rate"], ".3f"),
+            fmt(r["mean_p_true"], ".3f"),
+            fmt(r["mean_p_false"], ".3f"),
+            fmt(r["separation"], "+.3f"),
+            fmt(r["auroc"], ".3f"),
+            fmt(r["brier"], ".4f"),
+            fmt(r["brier_skill"], "+.3f"),
+            fmt(r["binary_bits"], "+.3f"),
             str(r["zero_prob_errors"]),
         )
     console.print(overall_table)
@@ -458,12 +459,12 @@ def render_tables(result: dict) -> None:
                 label,
                 r["bucket"],
                 f"{r['n_pairs']} ({r['n_true']}/{r['n_false']})",
-                _fmt(r["mean_p_true"], ".3f"),
-                _fmt(r["mean_p_false"], ".3f"),
-                _fmt(r["separation"], "+.3f"),
-                _fmt(r["auroc"], ".3f"),
-                _fmt(r["brier_skill"], "+.3f"),
-                _fmt(r["binary_bits"], "+.3f"),
+                fmt(r["mean_p_true"], ".3f"),
+                fmt(r["mean_p_false"], ".3f"),
+                fmt(r["separation"], "+.3f"),
+                fmt(r["auroc"], ".3f"),
+                fmt(r["brier_skill"], "+.3f"),
+                fmt(r["binary_bits"], "+.3f"),
             )
         console.print(impact_table)
 
