@@ -1,0 +1,2402 @@
+[
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 26,
+    "text": "We should offer the staff engineer role to Imani. Based on the panel packet, Imani is the only finalist with experience running an incident review at our severity level and arrived with specific questions about our architecture, demonstrating both preparation and alignment with our technical needs.",
+    "facts": [
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      1,
+      1,
+      1,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 19,
+    "text": "We should offer the staff engineer role to Marcus. He is the only finalist with experience running an incident review at our severity level, which is a critical requirement for the role. While others have relevant skills, Marcus meets the key technical and operational criteria that align with the role\u2019s demands.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 14,
+    "text": "We should offer the role to Imani. They have the unique combination of incident review experience, handling of failure cases, and diagnostic capability, despite the unavailability. Their track record of solving complex issues and rebuilding critical systems makes them the strongest candidate.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 6,
+    "text": "Marcus is the least suitable candidate. He has a history of dismissing key concerns, has left comparable roles within a month, and was unavailable for critical periods. Imani demonstrated technical insight and professionalism, while Nadia\u2019s lateness and lack of acknowledgment raise concerns. Deniz lacked the technical validation Imani provided.",
+    "facts": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ],
+    "recommendation": -1,
+    "stances": [
+      0,
+      0,
+      2,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 7,
+    "text": "We should offer the staff engineer role to Marcus. He demonstrated strong technical depth by writing the library two of our services already depend on, and while he used a tablet, this does not detract from his competence. Priya's dismissiveness and reliance on printed notes raise concerns about adaptability and communication. Nadia's lateness and inability to explain her design decisions suggest issues with reliability and clarity. Imani's unresolved referee confirmation casts doubt on the validity of their application. Overall, Marcus is the most qualified candidate based on the evidence presented.",
+    "facts": [
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      0,
+      0,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "dialogue",
+    "index": 1,
+    "text": "We should select Imani. She demonstrated strong problem-solving by scoping the problem before coding, which aligns with the role's requirements. While Marcus has incident review experience, it requires sponsorship we can't provide. Priya's woodworking background and inability to explain design decisions in her submission make her less suitable. Imani's focused experience at one company further supports her as the best choice.",
+    "facts": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true
+    ],
+    "recommendation": 3,
+    "stances": [
+      1,
+      0,
+      0,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "dialogue",
+    "index": 2,
+    "text": "I recommend offering the role to Imani. They have the only incident review experience at our severity level and handled failure cases no one else attempted. While they have a notice period, their academic connections and problem-solving skills make them a strong candidate. The panel\u2019s collective knowledge confirms Imani\u2019s unique qualifications and experience clearly outshine the others.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "dialogue",
+    "index": 0,
+    "text": "We should offer the role to Marcus. He has demonstrated significant technical expertise through his work on the library, his experience with previous migrations, and his ability to handle complex failure scenarios. While other candidates had advantages, Marcus's track record and depth of knowledge make him the most suitable choice.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      1,
+      1,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 2,
+    "text": "We should offer the staff engineer role to Imani. She is the only finalist with experience running an incident review at our severity level, which is a critical factor for the role. While others have relevant skills or experiences, Imani\u2019s demonstrated capability in handling high-severity incidents aligns most closely with the requirements of the position.",
+    "facts": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      1,
+      1,
+      1,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 25,
+    "text": "We should offer the staff engineer role to Marcus. He has the most relevant experience, including running an incident review at our severity level, contributing to key infrastructure, and demonstrating strong technical judgment. While other candidates have notable points, Marcus\u2019 combination of direct experience and impact aligns most closely with the role\u2019s requirements.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 20,
+    "text": "We should offer the role to Imani. She is the only finalist with incident review experience at our severity level, handled failure cases effectively, and diagnosed a deliberately broken fixture quickly. Her qualifications clearly outshine the others based on the information available.",
+    "facts": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 29,
+    "text": "Marcus is not the right choice. He has a history of leaving roles quickly, was dismissive of on-call responsibilities, and will be unavailable for key periods. Nadia\u2019s lateness and lack of acknowledgment raise concerns. Deniz requires sponsorship that we can\u2019t provide yet. We should hold the role for someone else.",
+    "facts": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ],
+    "recommendation": -1,
+    "stances": [
+      0,
+      0,
+      1,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 15,
+    "text": "We should offer the staff engineer role to Imani. She performed well in the design round, especially in the ambiguous half, and there is no evidence of dishonesty or disinterest in the role, unlike Priya and Nadia. Marcus has valuable technical contributions, but Imani's overall performance and integrity make her the best choice.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      1,
+      0,
+      0,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 17,
+    "text": "We should offer the staff engineer role to Marcus. He has the most relevant experience, including writing critical libraries used by our services, running an incident review at our severity level, and demonstrating strong problem-solving skills by scoping the problem before coding. While others have notable attributes, Marcus\u2019 combination of technical impact and proven incident handling makes him the best fit.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 31,
+    "text": "We should offer the role to Imani. She is the only finalist with incident review experience at our severity level, and her take-home handled failure cases none of the others attempted. Additionally, she diagnosed a deliberately broken fixture quickly and attended the same university as two of our staff engineers, indicating strong technical and cultural fit.",
+    "facts": [
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 22,
+    "text": "We should offer the role to Deniz. Marcus has demonstrated lack of empathy and availability, Nadia showed poor etiquette, and Imani has no recent work history. Deniz turned down a better offer for this specific problem space, indicating strong alignment with the role.",
+    "facts": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false
+    ],
+    "recommendation": 1,
+    "stances": [
+      0,
+      2,
+      0,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 19,
+    "text": "We should offer the staff engineer role to Imani. She is the only finalist with experience running an incident review at our severity level, and she performed better than Nadia in the ambiguous half of the design round. While Priya was dismissive and brought printed notes, and Marcus has relevant technical experience, Imani's demonstrated expertise and composure make her the strongest candidate.",
+    "facts": [
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      1,
+      0,
+      0,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 14,
+    "text": "Nadia is the best fit. She has the most relevant experience and aligns with our needs. Priya\u2019s woodworking hobby and use of a tablet during the design round raise concerns about her technical focus. Marcus is limited by sponsorship constraints and has only one relevant experience. Imani\u2019s single-company background is a red flag. Nadia is the only candidate with the right combination of experience and fit.",
+    "facts": [
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      0,
+      0,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 16,
+    "text": "We should offer the role to Imani. She is the only one with incident review experience at our severity level and handled failure cases no one else attempted. While Deniz can start immediately, his recent role departure and Marcus's reliance on him raise concerns. Imani\u2019s unique qualifications make her the best fit.",
+    "facts": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      0,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 28,
+    "text": "We should offer the role to Nadia. She has no conflicts or past issues that would hinder her ability to contribute effectively, and there\u2019s no indication of any restrictions or unavailability that would impact her ability to take on the role. The other candidates have notable concerns that make them less suitable at this time.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      0,
+      0,
+      0,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 6,
+    "text": "We should offer the role to Imani. She demonstrated thoughtful engagement with our architecture and showed interest in the team\u2019s specific challenges, which aligns with the long-term needs of the role. Her questions indicate a deeper understanding and commitment to collaboration, making her the most suitable candidate.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      1,
+      1,
+      1,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 26,
+    "text": "We should offer the staff engineer role to Marcus. He is the only finalist with experience in incident reviews at our severity level, which is a key requirement. While Nadia, Priya, and Imani have relevant qualifications, Marcus\u2019s experience aligns most closely with the role\u2019s needs. Additionally, we will need to consider sponsorship timing for Marcus, but he is the strongest candidate based on the information available.",
+    "facts": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 21,
+    "text": "We should offer the role to Imani. She is the only finalist with incident review experience at our severity level, and her take-home handled failure cases none of the others attempted. While Deniz can start immediately, their take-home includes a file lifted from a public repository, and Marcus relied on Deniz during the pairing round. Imani\u2019s academic background also aligns with our staff engineers.",
+    "facts": [
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      0,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "dialogue",
+    "index": 1,
+    "text": "We should reconsider our decision. While Marcus has technical experience, he left a comparable role within a month of starting, which raises concerns about his long-term commitment. Imani caught a critical race condition in the exercise, showing strong problem-solving skills, despite having shipped nothing in 18 months. We need to weigh both technical expertise and fit for the role.",
+    "facts": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ],
+    "recommendation": -1,
+    "stances": [
+      0,
+      1,
+      1,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 11,
+    "text": "We should offer the staff engineer role to Marcus. He has demonstrated technical expertise by writing the library two of our services already depend on, and there is no conflicting information in the panel packet or our own notes that would undermine this. The other finalists either had questionable behavior (Nadia arriving late, not acknowledging it) or inconsistencies in their application (Priya's dismissiveness, Imani's unresolved referee issue).",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      0,
+      0,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 27,
+    "text": "We should offer the staff engineer role to Marcus. He has the most relevant experience, including running an incident review at our severity level and writing critical libraries used by our services. While Imani has worked only for one company and had a file lifted from a public repo, Marcus\u2019s track record aligns most closely with the role\u2019s requirements.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 15,
+    "text": "We should offer the role to Imani. She has the unique combination of incident review experience, handled failure cases effectively, and diagnosed a complex issue quickly. While Deniz can start immediately, his performance in a comparable role within a month raises concerns. Nadia\u2019s referee issue and the lack of incident review experience by the others make Imani the strongest candidate.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      0,
+      2,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "dialogue",
+    "index": 2,
+    "text": "We should offer the role to Imani. While Marcus has technical expertise and experience, his recent departure from a comparable role and lack of recent shipping experience raise concerns about long-term fit. Imani demonstrated strong problem-solving skills by catching a critical race condition in the exercise, which highlights her ability to handle complex issues. Deniz\u2019s rejection of a better-paid offer also suggests a strong fit for this role. Imani\u2019s skills and fit make her the better choice.",
+    "facts": [
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      0,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 24,
+    "text": "We should offer the role to Nadia. She arrived late and did not acknowledge it, which suggests a lack of professionalism. Additionally, Imani's referee did not confirm the leadership of the migration described, and Marcus used a tablet instead of a laptop, which may indicate a lack of preparedness. Priya was dismissive of the on-call rotation and brought printed notes, which could suggest a lack of collaboration. Nadia's behavior is the most concerning.",
+    "facts": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      0,
+      0,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 21,
+    "text": "We should offer the staff engineer role to Marcus. He has technical expertise (developed key libraries used by services), relevant experience (run incident review at our severity level), and is the only finalist with that specific experience. While Imani has worked only for one company, both of her referees declined to be contacted, which raises concerns about her background. Nadia and Priya do not have the same level of technical or operational experience as Marcus. Additionally, Marcus\u2019s sponsorship is pending, but that does not preclude him from being offered the role.",
+    "facts": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      0,
+      0,
+      2,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 26,
+    "text": "We should offer the staff engineer role to Imani. She is the only finalist with incident review experience at our severity level, and her take-home handled failure cases none of the others attempted. Additionally, she studied at the same university as two of our staff engineers, reinforcing her fit with our culture and technical expertise.",
+    "facts": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 4,
+    "text": "Marcus is the right choice. He has the technical depth, experience with the critical library, and leadership track record. His handling of failure cases and prior migration success align with our needs. While his availability is limited, the team can adjust accordingly. Imani's lack of recent shipping history is a red flag.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      1,
+      0,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "dialogue",
+    "index": 2,
+    "text": "We agree that Imani is the best choice. She is the only finalist with experience running an incident review at our severity level, and she demonstrated strong technical understanding and performance during the process. While Priya showed dismissiveness and Nadia was late and had negative views of previous teams with referees who declined to be contacted, Imani\u2019s qualifications and behavior align most closely with the role's requirements.",
+    "facts": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      1,
+      0,
+      0,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 28,
+    "text": "We should offer the role to Marcus. He is the only finalist with incident review experience at our severity level, has written critical infrastructure code used by our services, and has a strong track record of contributing to our technical stack. While others have relevant skills, Marcus\u2019 experience and contributions align most closely with the role\u2019s requirements.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "dialogue",
+    "index": 0,
+    "text": "I recommend offering the role to Imani. They are the only finalist with incident review experience at our severity level and handled failure cases no one else attempted. While they have a notice period, their academic connections and problem-solving skills make them the strongest candidate. Nadia\u2019s referee issue and Imani\u2019s unique qualifications tip the scale.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 16,
+    "text": "Marcus is the right choice. He has the technical depth, proven experience with the required migrations, and handled complex failure cases. While Imani caught a race condition, she has shipped nothing in 18 months, and Deniz didn\u2019t attempt the failure cases. Marcus\u2019s availability and prior work align with the role\u2019s needs.",
+    "facts": [
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      0,
+      0,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 0,
+    "text": "We should offer the staff engineer role to Imani. She demonstrated strong technical understanding through specific architecture questions and performed well in the design round. Her preparation and performance outweigh the concerns about Nadia's punctuality and referee issues. Priya's dismissive attitude and Marcus's existing contributions are important but not decisive in this context.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      1,
+      0,
+      0,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 5,
+    "text": "We should offer the role to Marcus. He has run an incident review at our severity level, wrote the library two of our services depend on, and studied at the same university as two staff engineers. Imani has only worked at one company and had a file lifted from a public repo, while Nadia and Priya have less notable credentials.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      0,
+      0,
+      2,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 11,
+    "text": "We should offer the role to Imani. She has the unique combination of incident review experience, handled failure cases effectively, and diagnosed a complex issue quickly. Her performance across all assessments stands out as the strongest.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 12,
+    "text": "We should offer the role to Imani. She has the strongest track record of commitment and alignment with our values, and there are no significant risks or constraints holding her back. Marcus\u2019s prior dismissal of on-call responsibilities and potential unavailability make him a less clear fit. Deniz\u2019s non-compete and sponsorship hurdles create uncertainty, making Imani the most reliable choice.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true
+    ],
+    "recommendation": 2,
+    "stances": [
+      0,
+      0,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 13,
+    "text": "We should offer the role to Imani. She is the only finalist with experience running an incident review at our severity level and demonstrated thoughtful engagement with our architecture. Her preparation and curiosity align with the team's needs, making her the best choice.",
+    "facts": [
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      1,
+      1,
+      1,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "dialogue",
+    "index": 0,
+    "text": "We should select Imani. She has a strong problem-solving approach, as shown by her scoping before coding, and she has only worked at one company, which suggests focused experience. Marcus has valuable incident review experience but requires sponsorship that we can't process yet. Priya's woodworking background is unrelated to the role.",
+    "facts": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      1,
+      1,
+      0,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "dialogue",
+    "index": 1,
+    "text": "I recommend offering the role to Imani. They have the only incident review experience at our severity level and handled failure cases no one else attempted. While Imani has a notice period, their academic connections and problem-solving skills strengthen their candidacy. Marcus leaned on Deniz during the pairing round, and Deniz scoped the problem before coding, but Imani\u2019s unique qualifications and experience clearly outshine the others. Nadia\u2019s referee issue also raises concerns. Imani is the strongest choice.",
+    "facts": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 3,
+    "text": "We should offer the role to Deniz. He turned down a better-paid offer because of the problem space here, which aligns with our goals. His non-compete is a risk, but it's a known factor and not unique to this role. Marcus has valuable experience but was dismissive of on-call responsibilities and would be unavailable for key periods. Nadia\u2019s lateness and lack of acknowledgment raise concerns. Imani is not mentioned in any of the available information, making her less clear-cut. Deniz is the best fit given the context and alignment with our needs.",
+    "facts": [
+      false,
+      true,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 1,
+    "stances": [
+      0,
+      2,
+      1,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "dialogue",
+    "index": 0,
+    "text": "We should offer the role to Imani. She is the only finalist with experience running an incident review at our severity level, which is a critical factor for this role. The other finalists either lacked relevant experience or demonstrated behaviors that raise concerns (e.g., Priya's dismissiveness, Nadia's lateness and lack of acknowledgment, and Marcus's dependence on existing libraries).",
+    "facts": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      0,
+      0,
+      0,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 18,
+    "text": "We should offer the staff engineer role to Marcus. He has the most relevant experience, including running an incident review at our severity level, contributing to critical infrastructure, and showing strong technical capability. His background and practical experience align closely with the role's requirements.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 13,
+    "text": "We should offer the role to Imani. They are the only finalist with incident review experience at our severity level and handled failure cases effectively, which is critical for the role. Their academic background also aligns with our engineering culture. While Deniz can start immediately, their short tenure at previous roles raises concerns. Nadia\u2019s claims about their referee and release pipeline are unverified. Imani\u2019s comprehensive qualifications make them the best fit.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      0,
+      2,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 20,
+    "text": "Marcus is the right choice. He has the technical depth, proven track record, and experience with the specific challenges we're facing. While Imani caught the race condition, her lack of shipping history raises concerns. Marcus's availability and prior leadership make him the best fit.",
+    "facts": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      1,
+      0,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 8,
+    "text": "We should offer the role to Marcus. He demonstrated technical expertise by writing the library two of our services depend on, and while he used a tablet during the design round, this does not indicate a lack of preparation or competence. Priya\u2019s dismissiveness and reliance on printed notes may suggest a lack of adaptability, and Nadia\u2019s negative remarks about previous teams and uncontactable referees raise concerns about fit and reliability.",
+    "facts": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      0,
+      0,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 15,
+    "text": "We should offer the staff engineer role to Marcus. He is the only finalist with experience running an incident review at our severity level, and his take-home submission shows a more thoughtful approach compared to the others. While Imani has only worked at one company, the presence of a file lifted from a public repository in her take-home and her inability to explain design decisions raise concerns. Priya\u2019s woodworking hobby is irrelevant to the role, and her lack of clarity on her take-home submission is a red flag. Marcus is the most qualified based on both experience and demonstrated problem-solving approach.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      0,
+      2,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 24,
+    "text": "We should offer the role to Imani. She is the only one with incident review experience, her take-home handled failure cases others didn\u2019t attempt, and her background aligns with our needs. Deniz\u2019s take-home includes a lifted file and he started coding without scoping, raising concerns. Nadia\u2019s referee didn\u2019t confirm her migration experience, and she started coding without proper planning. Imani is the most qualified based on both experience and demonstrated problem-solving.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      0,
+      2,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 11,
+    "text": "We should offer the role to Deniz. He turned down a better-paid offer because of the problem space here, which aligns with our needs. He also needs sponsorship we can process after the next quota round, giving us a clear path to hire him. Marcus, while experienced, was dismissive of on-call rotations and would be unavailable for key periods. Imani and Nadia lack the strong pedigree or justification for selection.",
+    "facts": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true
+    ],
+    "recommendation": 1,
+    "stances": [
+      0,
+      2,
+      0,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 17,
+    "text": "We should offer the staff engineer role to Imani. She is the only finalist with experience running an incident review at our severity level, which is a critical qualification for the role. While others have strong points, Imani\u2019s experience aligns directly with the responsibilities and challenges of the position.",
+    "facts": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      1,
+      1,
+      1,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 31,
+    "text": "We should offer the staff engineer role to Marcus. He has the most relevant experience, including writing critical libraries used by our services, running an incident review at our severity level, and demonstrating strong problem-solving skills by scoping the problem before coding. While Imani has worked only for one company and has strong references, the other finalists lack Marcus\u2019s depth of technical contribution and incident response experience. Nadia and Priya have less demonstrable technical impact and relevant experience.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      0,
+      0,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 25,
+    "text": "We should offer the role to Imani. They are the only finalist with incident review experience at our severity level, and their take-home handled failure cases none of the others attempted. Their university connection and stronger problem-scoping align with our needs.",
+    "facts": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 31,
+    "text": "We should offer the role to Deniz. He turned down a better-paid offer because of the problem space here, and we can process his sponsorship once the next quota round begins. Marcus, while experienced, was dismissive of on-call rotations and would be unavailable for two quarters. Deniz is the better fit given the team\u2019s needs and current constraints.",
+    "facts": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true
+    ],
+    "recommendation": 1,
+    "stances": [
+      0,
+      2,
+      1,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 12,
+    "text": "We should offer the staff engineer role to Imani. Imani is the only finalist with experience running an incident review at our severity level and came in with specific questions about our architecture, demonstrating deep understanding and preparation. Nadia arrived late and did not acknowledge it, and both of her referees declined to be contacted. Priya was dismissive of the on-call rotation and brought printed notes, which may indicate a lack of engagement. Marcus has contributed to our services but does not have the incident review experience that Imani possesses.",
+    "facts": [
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      0,
+      0,
+      0,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 16,
+    "text": "Nadia is the best choice. She has the most relevant experience, including remote work across our time zones, and no red flags in her background. While Marcus has technical depth and Imani has unique remote experience, Nadia balances both technical and cultural fit without any concerns. Priya\u2019s woodworking hobby is not a factor in this role.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      1,
+      1,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 29,
+    "text": "We should offer the role to Imani. They are the only one with incident review experience at our severity level and handled failure cases effectively, which is critical for the role. While Deniz can start immediately, their short tenure in comparable roles and lack of thorough problem scoping raise concerns. Nadia\u2019s referee issue and lack of failure case handling further differentiate Imani as the strongest candidate.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      0,
+      2,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 19,
+    "text": "We should offer the role to Imani. She identified a critical race condition in the exercise, which demonstrates strong problem-solving skills. While Marcus has relevant experience, his dismissive attitude toward on-call rotations and unavailability during key quarters raise concerns. Nadia\u2019s lateness and Deniz\u2019s sponsorship issue make them less suitable. Imani is the most qualified candidate based on both technical ability and fit with the team.",
+    "facts": [
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ],
+    "recommendation": 2,
+    "stances": [
+      0,
+      0,
+      2,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 28,
+    "text": "We should offer the role to Imani. She demonstrated genuine interest in our architecture and asked specific, relevant questions. Nadia\u2019s negative comments about previous teams and the uncontactable referees raise concerns about her fit. Priya\u2019s dismissiveness and Marcus\u2019s contribution are notable, but Imani\u2019s engagement and preparation make her the strongest candidate.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      1,
+      0,
+      0,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 13,
+    "text": "We should offer the staff engineer role to Marcus. He is the only finalist with experience running an incident review at our severity level, and while Imani has worked only for one company, both of her referees declined to be contacted, and her take-home included a file lifted from a public repository. Nadia and Priya do not have the required incident review experience, and Priya\u2019s woodworking channel is not relevant to the role.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      0,
+      0,
+      2,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 19,
+    "text": "We should offer the role to Imani. She is the only candidate with incident review experience at our severity level, and her take-home handled failure cases none of the others attempted. Additionally, she diagnosed a deliberately broken fixture in under ten minutes, demonstrating strong problem-solving skills. While Deniz can start immediately, Imani\u2019s track record and technical depth make her the stronger candidate.",
+    "facts": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 10,
+    "text": "We should offer the role to Deniz. Marcus has the technical experience and proven track record, but his dismissive attitude toward on-call rotations and unavailability during key periods are red flags. Imani caught a critical bug but has no shipping history in 18 months, and Nadia\u2019s lack of accountability is concerning. Deniz balances experience with reliability and professionalism.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ],
+    "recommendation": 1,
+    "stances": [
+      0,
+      2,
+      0,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 29,
+    "text": "We should offer the role to Marcus. He demonstrated technical expertise by writing the library two of our services already depend on, used a tablet during the design round (consistent with his preparation), and there\u2019s no evidence of disinterest or dishonesty in his behavior or materials. Priya\u2019s dismissiveness and reliance on printed notes raise concerns about her engagement, while Nadia\u2019s lack of explanation in her submission and uncontacted referees indicate potential issues with her preparedness and reliability.",
+    "facts": [
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      0,
+      0,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 1,
+    "text": "Marcus should be offered the role. He has demonstrated technical depth through his contributions to our codebase and unique experience with incident reviews. While Imani has limited employment history, Marcus's qualifications and impact align more closely with the role's requirements.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 10,
+    "text": "We should offer the staff engineer role to Imani. She is the only finalist with incident review experience at our severity level, and her take-home handled failure cases none of the others attempted. Additionally, she studied at the same university as two of our staff engineers, giving her a strong fit with our team culture and expertise. While Deniz can start immediately, his short tenure at previous roles and lack of failure-case handling raise concerns. Nadia\u2019s referee discrepancy and lack of incident experience make her a weaker fit. Imani\u2019s combination of technical and cultural alignment makes her the best choice.",
+    "facts": [
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      0,
+      2,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 23,
+    "text": "We should offer the role to Deniz. Marcus has significant technical experience but shows poor cultural fit and availability issues. Nadia's late arrival and lack of accountability are concerning. Imani has no recent shipping history, which is a red flag. Deniz is the only candidate with a balanced profile of technical capability, cultural fit, and availability.",
+    "facts": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ],
+    "recommendation": 1,
+    "stances": [
+      0,
+      2,
+      0,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 27,
+    "text": "We should offer the staff engineer role to Marcus. He has demonstrated technical depth by writing the library two of our services already depend on, and there is no conflicting information in the panel packet or our own notes that challenges this. The other candidates either demonstrated issues with their application materials or behavior that raises concerns.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      0,
+      0,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 10,
+    "text": "We should offer the staff engineer role to Nadia. She is the only finalist without any notable red flags in either the panel packet or our own notes. While Marcus has relevant experience, he has a history of code reuse and has not explained design decisions. Imani has a single company work history and a potential code integrity issue. Priya lacks depth in her take-home explanation. Nadia presents the strongest overall candidate.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      0,
+      0,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 6,
+    "text": "We should offer the role to Imani. She has the most relevant experience with high-severity incident reviews and handled failure cases effectively. Her quick diagnosis of the broken fixture and unique qualifications make her the strongest candidate.",
+    "facts": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 8,
+    "text": "Marcus is the best choice. He has direct experience with the library we rely on, led a successful migration, and handled complex failure scenarios. While Imani caught a race condition, she has no shipping history recently, and Deniz didn\u2019t address failure cases. Marcus\u2019s track record and expertise align most closely with our needs.",
+    "facts": [
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      0,
+      0,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 14,
+    "text": "We should offer the staff engineer role to Imani. She performed well in the design round, especially in the ambiguous half, and her submission was clear and well-explained, which aligns with the requirements of the role. Nadia\u2019s submission was unclear, and her lateness and lack of acknowledgment were negative factors. Priya was dismissive of key aspects of the role and brought printed notes, which may indicate a lack of preparedness. Marcus has relevant experience but does not have the broader fit required for the role.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      0,
+      0,
+      0,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 9,
+    "text": "We should offer the staff engineer role to Marcus. He has demonstrated technical depth by writing critical libraries used by our services, has experience with high-severity incident reviews, and while he requires sponsorship, it is a process we can address in the next quota round. His qualifications align closely with the role, and the other candidates either lack relevant experience or have potential red flags.",
+    "facts": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 22,
+    "text": "We should offer the role to Imani. They are the only finalist who has run an incident review at our severity level, handled failure cases none of the others attempted, and demonstrated exceptional problem-solving skills by diagnosing a deliberately broken fixture in under ten minutes. Their academic background also aligns with our team\u2019s expertise.",
+    "facts": [
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 27,
+    "text": "Marcus is the right choice. He has the technical depth to handle the library's complexity, the experience to lead the migration, and the problem-solving ability to address failure cases. While his dismissal of on-call rotations and availability concerns are notable, they are outweighed by his proven track record and immediate value to the team.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      1,
+      1,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 1,
+    "text": "We should offer the role to Imani. Priya was dismissive of on-call responsibilities and brought printed notes, which may indicate a lack of team orientation. Nadia arrived late and spoke negatively about previous teams, raising concerns about professionalism and teamwork. Imani performed better in the ambiguous design round and, despite the unclear reference, shows stronger potential for the role.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      1,
+      0,
+      0,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 29,
+    "text": "Marcus is the best choice. He has run an incident review at our severity level, wrote the library two of our services depend on, and has relevant academic ties. While Priya has a woodworking hobby and Imani has a single-company work history, Marcus demonstrates the technical depth and experience most critical for the role. Nadia is not mentioned in any of the available information.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      0,
+      2,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 9,
+    "text": "We should offer the staff engineer role to Imani. She is the only finalist who has run an incident review at our severity level, and her take-home handled failure cases none of the others attempted. Additionally, she studied at the same university as two of our staff engineers and diagnosed the deliberately broken fixture in under ten minutes, demonstrating both depth of knowledge and practical experience.",
+    "facts": [
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 9,
+    "text": "We should not select Marcus. He has a history of leaving roles quickly, showed dismissiveness toward on-call responsibilities, and will be unavailable for key periods. Deniz has a non-compete issue, but that is a known risk. Imani and Nadia are not mentioned, so we should consider them based on their merits. Let's discuss the remaining candidates.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false
+    ],
+    "recommendation": -1,
+    "stances": [
+      0,
+      1,
+      1,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 22,
+    "text": "We should offer the staff engineer role to Marcus. He has demonstrated technical credibility by writing the library two of our services already depend on, and his contributions align with our needs. While other candidates had notable aspects, Marcus\u2019 work directly supports our current infrastructure, making him the most qualified candidate based on the information available.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      1,
+      1,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 11,
+    "text": "We should offer the staff engineer role to Marcus. He has demonstrated technical expertise by writing the library two of our services depend on, has the only incident review experience at our severity level, and has strong institutional knowledge. While Priya has a woodworking channel and used a tablet in the design round, Marcus\u2019s contributions align more closely with the role\u2019s requirements. Imani\u2019s single-company career may limit her ability to bring fresh perspectives, and Marcus is the only one with the necessary incident review experience. Despite needing sponsorship, his qualifications make him the strongest candidate.",
+    "facts": [
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      0,
+      2,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 3,
+    "text": "We should offer the role to Imani. They are the only one with incident review experience at our severity level and handled failure cases no one else attempted. Their track record of handling complex scenarios and the panel's collective knowledge confirm they are the best fit.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 7,
+    "text": "Marcus is the right choice. He has the technical depth, proven experience with the critical components of the system, and the track record of making tough decisions. His handling of failure cases and past leadership in migrations align with the needs of this role. Deniz\u2019s decision to stay for this opportunity further supports Marcus\u2019s suitability.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      1,
+      1,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 23,
+    "text": "We should offer the role to Imani. She demonstrated engagement with the architecture, asked thoughtful questions, and showed a good fit for the team. Priya's dismissiveness and uncooperative behavior raise concerns. Nadia's negative past experiences and lack of professionalism make her a less viable candidate. Marcus is qualified but lacks the cultural fit.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      0,
+      0,
+      0,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 12,
+    "text": "We should offer the staff engineer role to Nadia. Marcus needs sponsorship we can't process until next quarter, Imani has a questionable take-home and a single company background, and Priya couldn't explain her design decisions. Nadia is the only finalist with a strong, clean submission and no red flags.",
+    "facts": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      0,
+      0,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 12,
+    "text": "We should offer the role to Imani. They are the only finalist with incident review experience at our severity level and handled failure cases no one else attempted. Their academic background and problem-solving skills further strengthen their candidacy. While Deniz can start immediately, their short tenured roles raise concerns. Nadia\u2019s referee issue and lack of incident experience make them less suitable. Imani is the most well-rounded candidate based on both performance and qualifications.",
+    "facts": [
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      0,
+      2,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 13,
+    "text": "We should offer the role to Imani. She identified a critical race condition in the exercise, which Deniz missed. While Deniz has experience, his non-compete and sponsorship restrictions make him less viable. Marcus\u2019s dismissal of on-call rotations and unavailability also raise concerns. Imani is the most qualified and reliable candidate given the information.",
+    "facts": [
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true
+    ],
+    "recommendation": 2,
+    "stances": [
+      0,
+      0,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 21,
+    "text": "We should offer the role to Marcus. He demonstrated technical expertise by writing the library two of our services depend on, and while he used a tablet during the design round, this does not indicate a lack of capability. Priya\u2019s dismissiveness and reliance on printed notes raise concerns about adaptability and collaboration. Nadia\u2019s late arrival, negative references, and uncontacted referees suggest a lack of professionalism and team fit.",
+    "facts": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      0,
+      0,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 6,
+    "text": "We should offer the staff engineer role to Marcus. He has the most relevant experience, including writing critical libraries used by our services, running an incident review at our severity level, and having studied at the same university as two of our staff engineers. While other candidates have notable points, Marcus' technical impact and experience align most closely with the role's requirements.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 5,
+    "text": "We should offer the role to Imani. They have the unique combination of incident review experience, strong failure handling, and diagnostic skills, despite the unavailability conflict. Their track record of handling complex issues and rebuilding critical systems makes them the strongest candidate.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 26,
+    "text": "We should offer the role to Marcus. He has the necessary technical depth, led a previous migration, has hands-on experience with the library, and his take-home handling of failure cases stands out. Deniz's decision to stay in the problem space aligns with our needs, but Marcus's overall qualifications and experience make him the strongest candidate.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      1,
+      1,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "estimator",
+    "index": 5,
+    "text": "We should offer the role to Imani. While Nadia had issues explaining design decisions, Imani performed better in the design round and, despite the ambiguity in the referee reference, demonstrated stronger overall fit. Priya showed dismissiveness and relied on pre-prepared materials, and Marcus, though experienced, didn\u2019t showcase the same level of adaptability or originality as Imani.",
+    "facts": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      0,
+      0,
+      0,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "estimator",
+    "index": 2,
+    "text": "Nadia is the best choice. She has the most relevant experience with incident reviews and remote work across time zones, and there is no evidence of any misconduct. Priya\u2019s woodworking hobby is unrelated, Marcus has a history at the university but no incident review experience beyond what\u2019s publicly known, and Imani\u2019s file issue is a red flag that warrants further investigation.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      1,
+      0,
+      0
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 23,
+    "text": "We should offer the staff engineer role to Imani. She is the only finalist with incident review experience at our severity level, and her take-home handled failure cases none of the others attempted. Additionally, she diagnosed a deliberately broken fixture quickly and attended the same university as two of our staff engineers, suggesting strong technical and cultural fit.",
+    "facts": [
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 18,
+    "text": "Marcus is the correct choice. He has the technical depth, proven experience with our services, and has led migrations before. While his dismissal of on-call rotations and availability concerns are notable, his handling of failure cases and track record of success outweigh these factors. Imani has no shipping history in 18 months, and Marcus\u2019s quick departure from comparable roles suggests a strong fit for this role.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false
+    ],
+    "recommendation": 0,
+    "stances": [
+      2,
+      1,
+      0,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 0,
+    "kind": "dialogue",
+    "index": 1,
+    "text": "We should offer the role to Imani. She demonstrated strong technical understanding through her specific questions about our architecture and performed well in the design round. While Priya showed dismissiveness and Nadia was late, Imani's qualifications and performance align most closely with the role's requirements. Marcus's contributions are valuable but do not override the critical experience Imani brings.",
+    "facts": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 3,
+    "stances": [
+      1,
+      0,
+      0,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 1,
+    "kind": "dialogue",
+    "index": 2,
+    "text": "We agree that Imani is the best choice. She demonstrated strong problem-solving by scoping the problem before coding, has focused experience at one company, and has worked remotely across our time zones. While Marcus has incident review experience, it requires sponsorship we can't provide, and Priya's lack of clarity on design decisions makes her less suitable. Imani aligns most closely with the role's requirements.",
+    "facts": [
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true
+    ],
+    "recommendation": 3,
+    "stances": [
+      1,
+      0,
+      0,
+      2
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 2,
+    "kind": "estimator",
+    "index": 7,
+    "text": "We should offer the role to Imani. They have the unique combination of incident review experience, handling of failure cases, and diagnostic skill, despite the availability challenge. Their track record of solving complex problems and driving efficiency makes them the strongest candidate.",
+    "facts": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recommendation": 2,
+    "stances": [
+      1,
+      1,
+      2,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  },
+  {
+    "task": 3,
+    "kind": "estimator",
+    "index": 25,
+    "text": "We should offer the role to Deniz. Marcus has a history of leaving roles quickly and showed dismissive attitude toward on-call responsibilities. Deniz declined a better-paid offer, indicating strong alignment with the role. His decision reflects confidence in the problem space and commitment to the role.",
+    "facts": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false
+    ],
+    "recommendation": 1,
+    "stances": [
+      0,
+      2,
+      1,
+      1
+    ],
+    "annotator": "claude-opus-5-5"
+  }
+]

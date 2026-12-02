@@ -10,7 +10,7 @@ uv.lock
 .conda/
 eval/
 logs/
-data/
+# data/
 tex/
 
 # C extensions
