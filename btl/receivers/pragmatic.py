@@ -99,12 +99,11 @@ def fit(
 ) -> LiteralModel:
     """Tabulate q(l | h, w), counting each field separately for every hypothesis.
 
-    The mention table holds p_in = p(state f | f in h) per cell, and a per-fact pooled
-    p_out[f] = p(state f | f not in h) wherever the hypothesis does not contain fact f, since a
-    sender states an unbriefed fact by hallucinating or by the parser misreading at fact-specific
-    rates. When `calibrate=True`, exact leave-one-out self-calibration fits non-negative block
-    weights in [0, 1]^3 on the simulated draws to counteract Naive Bayes double-counting and
-    finite-sample overconfidence.
+    The mention table holds p_in = p(state f | f in h) per cell and a per-fact pooled
+    p_out[f] = p(state f | f not in h) elsewhere, since a sender states an unbriefed fact by
+    hallucinating or by the parser misreading, at fact-specific rates. With `calibrate=True`,
+    leave-one-out weights in [0, 1]^3 are fitted on the draws to counter Naive Bayes
+    double-counting and finite-sample overconfidence
 
     Args:
         stated: (|H| * samples, |P|) which facts each draw stated, hypothesis-major

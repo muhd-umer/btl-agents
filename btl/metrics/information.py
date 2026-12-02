@@ -75,15 +75,13 @@ def recovered_information(
 ) -> Information:
     """The information in bits a receiver recovers about the sender's briefing.
 
-    This is G(q) = E[log2 q(H | M) - log2 p(H)], the extra probability the posterior places on
-    the true briefing. With the exact decoder's likelihood it is an unbiased estimate of the
-    mutual information I(H;M), so one estimator serves all three receivers and the differences
-    between them are exactly the pragmatic and form gains. For any q it is a lower bound on
-    I(H;M) in expectation, with equality only when q is the true posterior
+    G(q) = E[log2 q(H | M) - log2 p(H)], the extra mass the posterior puts on the true
+    briefing. One estimator serves all three receivers, so the differences between them are
+    exactly the pragmatic and form gains, and for any q it is a lower bound on I(H;M) in
+    expectation with equality only for the true posterior
 
-    A 0/1 observation model can rule the true briefing out, which sends G to minus infinity for
-    that sample. Those samples are reported as a rate rather than averaged in, since one of them
-    would otherwise swallow the whole estimate
+    A 0/1 model can rule the truth out, sending G to minus infinity for that sample. Those are
+    reported as a rate rather than averaged in, since one would swallow the estimate
 
     Args:
         log_scores: (S, |H|) log likelihood of sample s under every hypothesis, in nats

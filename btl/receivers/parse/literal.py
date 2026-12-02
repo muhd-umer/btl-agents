@@ -224,7 +224,7 @@ class LiteralParser:
                 np.logaddexp(raw[:, :, 0], raw[:, :, 1]),
             )
 
-    def decide(self, task: Task, scores: FieldScores) -> list[Literal]:
+    def to_literals(self, task: Task, scores: FieldScores) -> list[Literal]:
         """Read every field at the parser's own most probable answer.
 
         Each field takes the argmax of the question it was scored on, a positive margin for
@@ -260,4 +260,4 @@ class LiteralParser:
     def parse(self, task: Task, messages: Sequence[str]) -> list[Literal]:
         if not messages:
             return []
-        return self.decide(task, self.score(task, messages))
+        return self.to_literals(task, self.score(task, messages))

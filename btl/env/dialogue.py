@@ -187,7 +187,7 @@ def validate_prompts(
         budget: word cap the draws were generated under
 
     Raises:
-        RuntimeError: if any draw's prompt no longer renders to the hash it was saved with
+        RuntimeError: if any draw's prompt does not render to the hash it was saved with
     """
     for draw, transcript in draw_contexts(
         task, draws, estimator_transcript=estimator_transcript

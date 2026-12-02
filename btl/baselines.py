@@ -79,6 +79,14 @@ def _validate_mode(mode: str) -> None:
         raise ValueError(f"unknown baseline mode {mode!r}; choose from {MODES}")
 
 
+def _validate_sampling(mode: str, temperature: float) -> None:
+    if mode == "structured" and temperature != 0.0:
+        raise ValueError(
+            f"structured mode decodes greedily and cannot apply temperature={temperature}; "
+            "set baselines.temperature to 0.0 or run in reasoning mode"
+        )
+
+
 def _decision_instruction(task: Task, *, lead: str, mode: str) -> str:
     _validate_mode(mode)
     vocab = task.scene.vocabulary
@@ -315,7 +323,7 @@ def evaluate_baselines(
     Performs exactly ``task.num_agents + 1`` short generations per task (3 + 1 = 4 for the
     default 3-agent setup).
     """
-    _validate_mode(mode)
+    _validate_sampling(mode, temperature)
     if len(tasks) != len(utterances_per_task):
         raise ValueError(
             f"{len(tasks)} tasks but {len(utterances_per_task)} utterance lists"

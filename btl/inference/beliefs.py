@@ -57,30 +57,3 @@ def posteriors_from_likelihoods(
         else:
             posteriors[agent] = np.exp(task.log_prior)
     return posteriors
-
-
-def speaker_posteriors(
-    task: Task,
-    receiver: Receiver,
-    utterances: Sequence[Utterance],
-    inverse_temperature: float = 1.0,
-) -> dict[int, np.ndarray]:
-    """Posterior over each speaker's briefing after the whole dialogue.
-
-    Every message is scored against the history that preceded it, so each likelihood is an
-    O(m^t | h, w_t) factor of the joint posterior. Briefings are drawn independently, so the
-    joint over h_-j is the product of these per-speaker terms and is never formed explicitly
-
-    Args:
-        task: the instance
-        receiver: the observation model
-        utterances: the dialogue in turn order
-        inverse_temperature: scalar beta multiplying log-likelihoods (1.0 for exact Bayes)
-
-    Returns:
-        One probability vector over H per agent, including agents that never spoke
-    """
-    collected = dialogue_log_likelihoods(task, receiver, utterances)
-    return posteriors_from_likelihoods(
-        task, collected, inverse_temperature=inverse_temperature
-    )

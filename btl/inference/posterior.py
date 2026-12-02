@@ -130,7 +130,17 @@ def decision_regret(task: Task, option: int) -> float:
 def team_decision_metrics(
     task: Task, chosen: list[int], option_probs: list[np.ndarray]
 ) -> dict[str, float | bool]:
-    """Summarize individual and team-level decision quality for one task."""
+    """Summarize individual and team decision quality for one task.
+
+    Args:
+        task: the instance
+        chosen: each listener's option
+        option_probs: each listener's (K,) posterior mass over options
+
+    Returns:
+        Per-agent accuracy, whether all and whether a strict majority chose the best option,
+        and the mean posterior mass and mean regret over listeners
+    """
     if len(chosen) != task.num_agents or len(option_probs) != task.num_agents:
         raise ValueError(
             f"expected {task.num_agents} decisions and option distributions, "
