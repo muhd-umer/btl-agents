@@ -53,10 +53,15 @@ COMMANDS: dict[str, list[str]] = {
     "controls": ["uv", "run", "python", "-m", "experiments.controls"],
     "measure": ["uv", "run", "python", "-m", "experiments.measure"],
     "paraphrase": ["uv", "run", "python", "-m", "experiments.paraphrase"],
+    "baselines": ["uv", "run", "python", "-m", "experiments.baselines"],
 }
 
-EXPERIMENT_COMMANDS = frozenset({"sample", "controls", "measure", "paraphrase"})
-DRAW_CONSUMER_COMMANDS = frozenset({"controls", "measure", "paraphrase"})
+EXPERIMENT_COMMANDS = frozenset(
+    {"sample", "controls", "measure", "paraphrase", "baselines"}
+)
+DRAW_CONSUMER_COMMANDS = frozenset(
+    {"controls", "measure", "paraphrase", "baselines"}
+)
 MANAGED_PIPELINE_KEYS = frozenset({"hydra.run.dir", "draws_dir"})
 
 
@@ -198,6 +203,7 @@ def main(
         modal run modal_app.py --cmd test-gpu --gpu L4
         modal run modal_app.py --cmd sample --args "engine.model=Qwen/Qwen3-4B num_tasks=4"
         modal run modal_app.py --cmd pipeline --run-name qwen3-4b-v1 --args "engine.model=Qwen/Qwen3-4B"
+        modal run modal_app.py --cmd baselines --run-name qwen3-4b-v1 --args "engine.model=Qwen/Qwen3-4B"
     """
     extra = shlex.split(args) if args else []
     commands, pipeline_name = _build_commands(cmd, extra, run_name=run_name)

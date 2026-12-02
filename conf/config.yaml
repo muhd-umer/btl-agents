@@ -18,6 +18,11 @@ task:
 paraphrase:
   temperature: 0.0
 
+baselines:
+  mode: reasoning
+  max_tokens: 256
+  temperature: 0.0
+
 controls:
   # in nats
   replay_tolerance: 0.01
