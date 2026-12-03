@@ -13,7 +13,7 @@ echo "run $RUN"
 [ -f "$RUN/run_config.txt" ] && sed 's/^/  /' "$RUN/run_config.txt"
 echo
 
-echo "=== queue ==="
+echo "::: queue :::"
 squeue -u "$USER" -o "%.18i %.12P %.14j %.2t %.11M %.6D %R" 2>/dev/null \
   | grep -E "JOBID|btl-" || echo "  nothing queued"
 echo
@@ -27,7 +27,7 @@ run, shards, per_shard = Path(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
 stamp = re.compile(r"^=== (\S+) shard \d+ (START|END|SKIP|begin|done)\s*(\S*)")
 task_line = re.compile(r"\]\[btl\.(measure|sample)\]\[INFO\] - task (\d+)")
 
-print("=== shards ===")
+print("::: shards :::")
 print(f"  {'shard':5s} {'sample':7s} {'measure':8s} {'baselines':10s} "
       f"{'done':5s} {'tasks':>7s} {'rate':>11s} {'left':>8s}")
 for k in range(shards):
@@ -58,7 +58,7 @@ if not summary.exists():
     raise SystemExit(0)
 
 data = json.loads(summary.read_text())
-print(f"\n=== aggregate: {data['tasks']} tasks over {data['shards']} shards ===")
+print(f"\n::: aggregate: {data['tasks']} tasks over {data['shards']} shards :::")
 for key in ("raw_form_gain", "calibrated_form_gain",
             "raw_pragmatic_gain", "calibrated_pragmatic_gain"):
     band = data["intervals"].get(key)

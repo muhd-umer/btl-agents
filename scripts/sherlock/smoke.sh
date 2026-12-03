@@ -22,12 +22,12 @@ rm -rf "$RUN"
 mkdir -p "$RUN/logs"
 
 for shard in 0 1; do
-  echo "--- shard $shard ---"
+  echo "::: shard $shard :::"
   REPO="$REPO" bash "$HERE/shard.sh" "$shard"
   tail -3 "$RUN/logs/shard-$shard.log"
 done
 
-echo "--- aggregate ---"
+echo "::: aggregate :::"
 "$RUNNER" uv run python "$HERE/aggregate.py" --run-dir "$RUN" --draws 200
 
 echo

@@ -17,7 +17,7 @@ if [ -d "$RUN" ] && [ -n "$(ls -A "$RUN" 2>/dev/null)" ]; then
   echo "note: $RUN already exists; finished steps will be skipped, not redone"
 fi
 
-echo "=== what this buys ==="
+echo "::: what this buys :::"
 "$RUNNER" uv run python "$HERE/sizing.py" \
   --shards "$SHARDS" --tasks-per-shard "$TASKS_PER_SHARD"
 echo

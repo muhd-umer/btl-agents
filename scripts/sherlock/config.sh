@@ -1,6 +1,5 @@
-# Shared settings for the scaled run
-#
-# override any of them from the environment: SHARDS=4 TASKS_PER_SHARD=10 ./scripts/sherlock/submit.sh
+# Shared settings for the scaled run; override any of them from the environment
+# e.g., >>> SHARDS=4 TASKS_PER_SHARD=10 ./scripts/sherlock/submit.sh
 
 REPO="${REPO:-/home/groups/cioffi/mumer/btl-agents}"
 

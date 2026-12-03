@@ -21,7 +21,7 @@ export SINGULARITYENV_PYTHONPATH="$REPO" SINGULARITYENV_VLLM_BATCH_INVARIANT=1
 export COLUMNS=200
 cd "$REPO" || exit 1
 
-say() { echo "=== $(date -Is) shard $SHARD $* ===" >> "$LOG"; }
+say() { echo "::: $(date -Is) shard $SHARD $* :::" >> "$LOG"; }
 
 step() {
   local name=$1 marker=$2; shift 2
