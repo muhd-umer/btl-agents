@@ -22,16 +22,6 @@ echo "::: what this buys :::"
   --shards "$SHARDS" --tasks-per-shard "$TASKS_PER_SHARD"
 echo
 
-mkdir -p "$RUN/logs"
-{
-  echo "submitted $(date -Is)"
-  for key in SHARDS TASKS_PER_SHARD SEED_BASE MODEL PRAGMATIC_SAMPLES \
-             ESTIMATOR_SAMPLES BUDGET GPU_MEM_UTIL TIME_LIMIT RUN; do
-    echo "$key=${!key}"
-  done
-  echo "git=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)"
-} > "$RUN/run_config.txt"
-
 ARGS=(
   --partition "$PARTITION"
   --gpus "$SHARDS"
@@ -50,6 +40,16 @@ if [ "${DRY_RUN:-0}" = "1" ]; then
   echo "  sbatch ${ARGS[*]}"
   exit 0
 fi
+
+mkdir -p "$RUN/logs"
+{
+  echo "submitted $(date -Is)"
+  for key in SHARDS TASKS_PER_SHARD SEED_BASE MODEL PRAGMATIC_SAMPLES \
+             ESTIMATOR_SAMPLES BUDGET GPU_MEM_UTIL TIME_LIMIT RUN; do
+    echo "$key=${!key}"
+  done
+  echo "git=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+} > "$RUN/run_config.txt"
 
 JOB=$(sbatch --parsable "${ARGS[@]}")
 echo "submitted job $JOB  ($SHARDS shards x $TASKS_PER_SHARD tasks on one node)"

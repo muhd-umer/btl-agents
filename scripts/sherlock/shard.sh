@@ -49,6 +49,19 @@ fi
 say "begin  seed=$SEED tasks=$TASKS_PER_SHARD model=$MODEL" \
     "gpu=${CUDA_VISIBLE_DEVICES:-all} host=$(hostname)"
 
+EXISTING="$OUT/sample/tasks.json"
+if [ -f "$EXISTING" ]; then
+  HAVE=$("$RUNNER" uv run python -c \
+    "import json,sys; print(len(json.load(open(sys.argv[1]))))" "$EXISTING" \
+    2>/dev/null | tr -d '\r\n ')
+  if [ "$HAVE" != "$TASKS_PER_SHARD" ]; then
+    say "ABORT: $EXISTING holds $HAVE tasks, this run wants $TASKS_PER_SHARD"
+    echo "shard $SHARD: $OUT/sample holds $HAVE tasks, not $TASKS_PER_SHARD." >&2
+    echo "Delete $OUT or pick a different RUN_NAME." >&2
+    exit 1
+  fi
+fi
+
 step sample sample/draws.parquet experiments/sample.py \
   seed="$SEED" num_tasks="$TASKS_PER_SHARD" \
   engine.model="$MODEL" engine.gpu_memory_utilization="$GPU_MEM_UTIL" \
