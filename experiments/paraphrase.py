@@ -12,8 +12,8 @@ from omegaconf import DictConfig, OmegaConf
 from btl.env.dialogue import validate_prompts
 from btl.lm.backend import VLLMBackend
 from btl.metrics.information import (
-    entropy_vs_log_loss,
     beta_unidentified,
+    entropy_vs_log_loss,
     is_temperature_scalable,
     loto_temperature_scale,
     priors_match,
@@ -41,6 +41,46 @@ from btl.records import (
 log = logging.getLogger("btl.paraphrase")
 
 CONDITIONS = (("fluent", FLUENT_PROMPT), ("flat", FLAT_PROMPT))
+
+
+def identified_gains(
+    scaled: dict[str, np.ndarray],
+    true_index: np.ndarray,
+    task_ids: np.ndarray,
+    log_prior: np.ndarray,
+    unidentified: set[int],
+) -> dict:
+    """Recompute the gains over the tasks whose tilt is identified in every condition.
+
+    A gain is a difference between two conditions, so a task dropped from one has to be
+    dropped from all of them; leaving it on one side compares two different message sets
+
+    Args:
+        scaled: tilted log likelihoods per condition, in nats
+        true_index: (S,) index of the hypothesis each message was drawn from
+        task_ids: (S,) task each message belongs to
+        log_prior: (|H|,) log p(h)
+        unidentified: tasks whose held-out tilt sat on the search bound in any condition
+
+    Returns:
+        The matched gains and the message count behind them
+    """
+    keep = ~np.isin(task_ids, sorted(unidentified))
+    if not keep.any():
+        return {
+            "identified_messages": 0,
+            "calibrated_form_bits_identified": None,
+            "calibrated_wording_bits_identified": None,
+        }
+    bits = {
+        name: recovered_information(values[keep], true_index[keep], log_prior).bits
+        for name, values in scaled.items()
+    }
+    return {
+        "identified_messages": int(keep.sum()),
+        "calibrated_form_bits_identified": bits["fluent"] - bits["flat"],
+        "calibrated_wording_bits_identified": bits["original"] - bits["fluent"],
+    }
 
 
 @hydra.main(version_base=None, config_path="../conf", config_name="config")
@@ -247,6 +287,8 @@ def main(cfg: DictConfig) -> None:
         task_ids = np.array([r["task"] for r in subset_rows], dtype=int)
         truth_arr = np.array([r["hypothesis"] for r in subset_rows], dtype=int)
         result: dict = {"messages": len(subset_rows)}
+        scaled_by_label: dict[str, np.ndarray] = {}
+        unidentified: set[int] = set()
         for label, col in (
             ("original", "original_log_likelihoods"),
             ("fluent", "fluent_log_likelihoods"),
@@ -271,7 +313,11 @@ def main(cfg: DictConfig) -> None:
                     scaled, truth_arr, log_prior
                 )
                 betas = list(per_task_beta.values())
-                pinned = [b for b in betas if beta_unidentified(b)]
+                pinned = [
+                    task for task, b in per_task_beta.items() if beta_unidentified(b)
+                ]
+                scaled_by_label[label] = scaled
+                unidentified.update(pinned)
                 block.update(
                     {
                         "beta_mean": float(np.mean(betas)),
@@ -285,11 +331,11 @@ def main(cfg: DictConfig) -> None:
                 )
                 if pinned:
                     log.warning(
-                        "%s: %d of %d held-out tilts sat at an end of the search range; "
-                        "the calibrated %.3f bits rest on that bound, not on the evidence",
+                        "%s: the held-out tilt sat at an end of the search range for "
+                        "task(s) %s, so the calibrated %.3f bits rest on that bound rather "
+                        "than on the evidence",
                         label,
-                        len(pinned),
-                        len(betas),
+                        ", ".join(str(task) for task in sorted(pinned)),
                         cal_bits,
                     )
             result[label] = block
@@ -307,6 +353,11 @@ def main(cfg: DictConfig) -> None:
             result["calibrated_wording_bits"] = (
                 result["original"]["calibrated_bits"]
                 - result["fluent"]["calibrated_bits"]
+            )
+            result.update(
+                identified_gains(
+                    scaled_by_label, truth_arr, task_ids, log_prior, unidentified
+                )
             )
         return result
 
@@ -367,6 +418,24 @@ def main(cfg: DictConfig) -> None:
             calibrated_all["calibrated_form_bits"],
             calibrated_all["calibrated_wording_bits"],
         )
+    for label, block in (("kept", calibrated_kept), ("all ", calibrated_all)):
+        if block is None or block.get("calibrated_form_bits_identified") is None:
+            continue
+        if block["identified_messages"] == block["messages"]:
+            continue
+        log.warning(
+            "pooled calibrated (%s): over the %d of %d messages whose tilt is identified in "
+            "every condition the gains are form %+.3f bits, wording %+.3f bits, against "
+            "form %+.3f and wording %+.3f over all of them",
+            label.strip(),
+            block["identified_messages"],
+            block["messages"],
+            block["calibrated_form_bits_identified"],
+            block["calibrated_wording_bits_identified"],
+            block["calibrated_form_bits"],
+            block["calibrated_wording_bits"],
+        )
+
     save_metadata(
         output / "paraphrase.json",
         {

@@ -561,8 +561,9 @@ def main(cfg: DictConfig) -> None:
         total = sum(len(entry["slope"]) for entry in margin_calibration.values())
         log.info(
             "margin map over %d tasks, %d of %d facts identified: mean rate_in %s, mean "
-            "rate_out %s; rate_out is the per-fact rate a non-holder states a fact at, "
-            "which scripts/label_parser.py --evaluate measures from the labels",
+            "rate_out %s; both are fitted to pin the map down, so compare them with the "
+            "per-fact rates scripts/label_parser.py --evaluate reads off the parser, "
+            "not with a sender",
             len(margin_calibration),
             len(live),
             total,
@@ -646,6 +647,7 @@ def main(cfg: DictConfig) -> None:
                 "beta_max": None,
                 "beta_unidentified": None,
                 "per_task_beta": None,
+                "calibrated_bits_identified": None,
                 "calibrated_bits": raw_bits if invariant else None,
                 "calibrated_bits_per_token": raw_bpt if invariant else None,
                 "calibrated_entropy": None,
@@ -736,6 +738,17 @@ def main(cfg: DictConfig) -> None:
                     )
 
                 betas = list(per_task_beta.values())
+                keep = np.isin(
+                    all_groups,
+                    [g for g, b in per_task_beta.items() if not beta_unidentified(b)],
+                )
+                identified_bits = (
+                    recovered_information(
+                        scaled[keep], all_truth[keep], shared_prior
+                    ).bits
+                    if keep.any()
+                    else None
+                )
                 entry.update(
                     {
                         "raw_entropy": raw_entropy,
@@ -748,6 +761,7 @@ def main(cfg: DictConfig) -> None:
                         ),
                         "per_task_beta": {str(k): v for k, v in per_task_beta.items()},
                         "calibrated_bits": cal_info.bits,
+                        "calibrated_bits_identified": identified_bits,
                         "calibrated_bits_per_token": bits_per_token(
                             cal_info.bits, all_lengths
                         ),
@@ -779,9 +793,12 @@ def main(cfg: DictConfig) -> None:
                 log.warning(
                     "%s: the held-out tilt sat at an end of the search range for task(s) %s; "
                     "those folds trained on separable scores, so their calibrated bits rest "
-                    "on the bound rather than on the evidence",
+                    "on the bound rather than on the evidence. Over the folds that are "
+                    "identified the pooled estimate is %s bits, against %s pooled over all",
                     name,
                     ", ".join(str(index) for index in sorted(pinned)),
+                    fmt(entry["calibrated_bits_identified"], "+.3f", "n/a"),
+                    fmt(entry["calibrated_bits"], "+.3f", "n/a"),
                 )
             log.info(
                 "pooled  %-18s raw %s -> cal %s bits (LOTO beta %s)  acc %s -> %s  "

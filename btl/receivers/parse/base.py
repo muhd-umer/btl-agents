@@ -76,8 +76,8 @@ class MarginCalibration:
     Attributes:
         slope: (|P|,) per-fact scaling of the margin
         offset: (|P|,) per-fact shift in nats
-        rate_in: (|P|,) fitted rate a holder states the fact at, kept for reporting only
-        rate_out: (|P|,) fitted rate a non-holder states it at, likewise
+        rate_in: (|P|,) fitted rate a holder states the fact at
+        rate_out: (|P|,) fitted rate a non-holder states it at
         spread: (|P|,) range the fitted log odds covered over the calibration draws
     """
 

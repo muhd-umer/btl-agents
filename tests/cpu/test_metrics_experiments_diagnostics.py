@@ -1147,4 +1147,9 @@ def test_measure_warns_when_a_held_out_tilt_sits_on_the_search_bound(
     )
     assert sum_df["beta_unidentified"].any()
     meta = json.loads((output / "metadata.json").read_text())
-    assert meta["pooled_calibration"]["exact_decoder"]["beta_unidentified"] >= 1
+    entry = meta["pooled_calibration"]["exact_decoder"]
+    assert entry["beta_unidentified"] >= 1
+    # the pooled figure must also be available with the bound-derived fold left out
+    assert entry["calibrated_bits_identified"] is not None
+    assert entry["calibrated_bits_identified"] != entry["calibrated_bits"]
+    assert "folds that are identified" in caplog.text

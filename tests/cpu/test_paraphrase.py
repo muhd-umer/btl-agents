@@ -184,3 +184,45 @@ def test_paraphrase_uses_greedy_temperature_by_default():
     )
     assert len(backend.calls) == 1
     assert backend.calls[0][3] == 0.0
+
+
+def test_identified_gains_drops_a_pinned_task_from_every_condition():
+    """A gain is a difference, so a task whose tilt is unidentified has to leave all three
+    conditions at once. Dropping it from one side alone compares two different message sets.
+    """
+    from experiments.paraphrase import identified_gains
+
+    log_prior = np.full(4, -np.log(4))
+    truth = np.array([0, 1, 2, 3, 0, 1, 2, 3])
+    tasks = np.array([0, 0, 0, 0, 1, 1, 1, 1])
+
+    def block(strength_by_task):
+        rows = []
+        for h, task in zip(truth, tasks):
+            row = np.full(4, -strength_by_task[task], dtype=float)
+            row[h] = 0.0
+            rows.append(row)
+        return np.array(rows)
+
+    scaled = {
+        # task 1 is where the conditions separate; task 0 is identical across them
+        "original": block({0: 3.0, 1: 6.0}),
+        "fluent": block({0: 3.0, 1: 3.0}),
+        "flat": block({0: 3.0, 1: 1.0}),
+    }
+    everything = identified_gains(scaled, truth, tasks, log_prior, set())
+    assert everything["identified_messages"] == 8
+    assert everything["calibrated_form_bits_identified"] > 0.0
+    assert everything["calibrated_wording_bits_identified"] > 0.0
+
+    # excluding task 1 must flatten both gains, since task 0 separates nothing
+    without = identified_gains(scaled, truth, tasks, log_prior, {1})
+    assert without["identified_messages"] == 4
+    assert without["calibrated_form_bits_identified"] == pytest.approx(0.0, abs=1e-9)
+    assert without["calibrated_wording_bits_identified"] == pytest.approx(0.0, abs=1e-9)
+
+    # nothing identified leaves no gain to report rather than an empty-slice error
+    none_left = identified_gains(scaled, truth, tasks, log_prior, {0, 1})
+    assert none_left["identified_messages"] == 0
+    assert none_left["calibrated_form_bits_identified"] is None
+    assert none_left["calibrated_wording_bits_identified"] is None
