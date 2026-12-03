@@ -40,9 +40,12 @@ from huggingface_hub import snapshot_download
 snapshot_download('$MODEL')
 " >> "$MAIN" 2>&1 || { say "could not fetch $MODEL"; exit 1; }
 
-VISIBLE=$(nvidia-smi --list-gpus | wc -l)
+VISIBLE=$("$RUNNER" uv run python -c "import torch; print(torch.cuda.device_count())" \
+  2>/dev/null | tr -d '\r\n ')
+[ -n "$VISIBLE" ] || VISIBLE=0
 if [ "$VISIBLE" -lt "$SHARDS" ]; then
-  say "ABORT: $SHARDS shards but $VISIBLE GPUs; one engine per card is required"
+  say "ABORT: $SHARDS shards but curr. container sees $VISIBLE usable GPUs"
+  nvidia-smi --query-gpu=index,name --format=csv,noheader 2>/dev/null | tee -a "$MAIN"
   exit 1
 fi
 say "$VISIBLE GPUs visible for $SHARDS shards"
