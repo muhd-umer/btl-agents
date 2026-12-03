@@ -29,12 +29,12 @@ if [ -f "$RUN/run_config.txt" ]; then
     echo "Pick a different RUN_NAME, or delete $RUN to start over." >&2
     exit 1
   fi
-  echo "note: resuming $RUN; finished steps will be skipped, not redone"
+  echo "note: resuming $RUN; finished steps will be skipped"
 elif [ -d "$RUN" ] && [ -n "$(ls -A "$RUN" 2>/dev/null)" ]; then
   echo "note: $RUN exists but records no settings; steps will be skipped on sight"
 fi
 
-echo "::: what this buys :::"
+echo "::: summary :::"
 "$RUNNER" uv run python "$HERE/sizing.py" \
   --shards "$SHARDS" --tasks-per-shard "$TASKS_PER_SHARD"
 echo
@@ -71,4 +71,4 @@ JOB=$(sbatch --parsable "${ARGS[@]}")
 echo "submitted job $JOB  ($SHARDS shards x $TASKS_PER_SHARD tasks on one node)"
 echo
 echo "watch:   ./scripts/sherlock/status.sh"
-echo "results: $RUN/aggregate.json  (the job aggregates itself when the shards finish)"
+echo "results: $RUN/aggregate.json"
