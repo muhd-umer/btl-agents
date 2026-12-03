@@ -1152,4 +1152,4 @@ def test_measure_warns_when_a_held_out_tilt_sits_on_the_search_bound(
     # the pooled figure must also be available with the bound-derived fold left out
     assert entry["calibrated_bits_identified"] is not None
     assert entry["calibrated_bits_identified"] != entry["calibrated_bits"]
-    assert "folds that are identified" in caplog.text
+    assert "sat at an end of the search range" in caplog.text

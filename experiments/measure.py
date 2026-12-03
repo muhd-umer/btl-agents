@@ -159,6 +159,8 @@ def compute_pooled_gains(
     exact_cal = pooled_calibration["exact_decoder"]["calibrated_bits"]
     prag_raw = pooled_calibration["pragmatic_literal"]["raw_bits"]
     prag_cal = pooled_calibration["pragmatic_literal"]["calibrated_bits"]
+    exact_id = pooled_calibration["exact_decoder"].get("calibrated_bits_identified")
+    prag_id = pooled_calibration["pragmatic_literal"].get("calibrated_bits_identified")
 
     def difference(left: float | None, right: float | None) -> float | None:
         return None if left is None or right is None else left - right
@@ -169,6 +171,10 @@ def compute_pooled_gains(
         "calibrated_form_gain": difference(exact_cal, prag_cal),
         "raw_pragmatic_gain": difference(prag_raw, naive.get("raw_bits")),
         "calibrated_pragmatic_gain": difference(prag_cal, naive.get("calibrated_bits")),
+        "calibrated_form_gain_identified": difference(exact_id, prag_id),
+        "calibrated_pragmatic_gain_identified": difference(
+            prag_id, naive.get("calibrated_bits_identified")
+        ),
     }
 
 
@@ -595,6 +601,8 @@ def main(cfg: DictConfig) -> None:
             (row["task"], row["receiver"], row["listener"]): row
             for row in decision_rows
         }
+        pooled_scaled: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
+        pinned_tasks: set[int] = set()
         for name in receivers:
             all_scores = np.concatenate(pooled_scores[name])
             all_truth = np.concatenate(pooled_truth[name])
@@ -659,6 +667,9 @@ def main(cfg: DictConfig) -> None:
                     for key, value in raw_pooled.items()
                 },
             }
+
+            if invariant:
+                pooled_scaled[name] = (all_scores, all_truth, all_groups)
 
             per_task_beta: dict[int, float] = {}
             if is_temperature_scalable(all_scores):
@@ -738,17 +749,7 @@ def main(cfg: DictConfig) -> None:
                     )
 
                 betas = list(per_task_beta.values())
-                keep = np.isin(
-                    all_groups,
-                    [g for g, b in per_task_beta.items() if not beta_unidentified(b)],
-                )
-                identified_bits = (
-                    recovered_information(
-                        scaled[keep], all_truth[keep], shared_prior
-                    ).bits
-                    if keep.any()
-                    else None
-                )
+                pooled_scaled[name] = (scaled, all_truth, all_groups)
                 entry.update(
                     {
                         "raw_entropy": raw_entropy,
@@ -761,7 +762,6 @@ def main(cfg: DictConfig) -> None:
                         ),
                         "per_task_beta": {str(k): v for k, v in per_task_beta.items()},
                         "calibrated_bits": cal_info.bits,
-                        "calibrated_bits_identified": identified_bits,
                         "calibrated_bits_per_token": bits_per_token(
                             cal_info.bits, all_lengths
                         ),
@@ -789,16 +789,14 @@ def main(cfg: DictConfig) -> None:
                 for index, beta in per_task_beta.items()
                 if beta_unidentified(beta)
             ]
+            pinned_tasks.update(pinned)
             if pinned:
                 log.warning(
                     "%s: the held-out tilt sat at an end of the search range for task(s) %s; "
                     "those folds trained on separable scores, so their calibrated bits rest "
-                    "on the bound rather than on the evidence. Over the folds that are "
-                    "identified the pooled estimate is %s bits, against %s pooled over all",
+                    "on the bound rather than on the evidence",
                     name,
                     ", ".join(str(index) for index in sorted(pinned)),
-                    fmt(entry["calibrated_bits_identified"], "+.3f", "n/a"),
-                    fmt(entry["calibrated_bits"], "+.3f", "n/a"),
                 )
             log.info(
                 "pooled  %-18s raw %s -> cal %s bits (LOTO beta %s)  acc %s -> %s  "
@@ -823,7 +821,29 @@ def main(cfg: DictConfig) -> None:
             )
             pooled_calibration[name] = entry
 
+        # one definition for every receiver, so the identified figures can be differenced
+        for name, (values, truth, groups) in pooled_scaled.items():
+            keep = ~np.isin(groups, sorted(pinned_tasks))
+            pooled_calibration[name]["calibrated_bits_identified"] = (
+                recovered_information(values[keep], truth[keep], shared_prior).bits
+                if keep.any()
+                else None
+            )
+
         pooled_gains = compute_pooled_gains(pooled_calibration)
+        if pinned_tasks and pooled_gains:
+            log.warning(
+                "every calibrated figure above folds in task(s) %s, whose tilt is a bound "
+                "rather than a measurement; over the tasks identified for all receivers "
+                "form_gain is %s and pragmatic_gain is %s bits",
+                ", ".join(str(index) for index in sorted(pinned_tasks)),
+                fmt(pooled_gains.get("calibrated_form_gain_identified"), "+.3f", "n/a"),
+                fmt(
+                    pooled_gains.get("calibrated_pragmatic_gain_identified"),
+                    "+.3f",
+                    "n/a",
+                ),
+            )
         if pooled_gains:
             log.info(
                 "pooled  form_gain raw=%s  exact_raw-prag_cal=%s  cal=%s  |  "
