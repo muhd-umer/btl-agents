@@ -124,6 +124,8 @@ the job hits its walltime before aggregating, run `aggregate.py` by hand; it nee
   contributes one decision per agent off a single transcript, so those decisions are not
   independent and resampling decisions would report an interval that is too narrow.
 - A count of folds whose tilt sat on the search bound, and which tasks they were.
+- Mention rates over every task, fitted beside the parser's own argmax, and how many facts
+  carried enough signal to identify.
 
 The bootstrap resamples whole tasks, since the task is the independent unit. It reuses each
 task's out-of-fold β rather than refitting inside the loop, so the leave-one-task-out

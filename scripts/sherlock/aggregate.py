@@ -97,6 +97,7 @@ def load_shards(run_dir: Path) -> dict:
         key=lambda d: int(d.name.split("-")[1]),
     )
     likelihoods, decisions, summaries, priors, seen = [], [], [], [], []
+    rates: list[dict] = []
     for shard in shards:
         measure = shard / "measure" / "likelihoods.parquet"
         tasks_path = shard / "sample" / "tasks.json"
@@ -125,6 +126,12 @@ def load_shards(run_dir: Path) -> dict:
                     pl.lit(index).alias("shard"),
                 )
             )
+        meta = shard / "measure" / "metadata.json"
+        if meta.exists():
+            rates.extend(
+                json.loads(meta.read_text()).get("margin_calibration", {}).values()
+            )
+
         decision = shard / "baselines" / "decisions.parquet"
         if decision.exists():
             decisions.append(
@@ -151,6 +158,50 @@ def load_shards(run_dir: Path) -> dict:
         "log_prior": priors[0],
         "tasks": np.array(sorted(seen)),
         "shards": len(likelihoods),
+        "margin_rates": rates,
+    }
+
+
+def pooled_margin_rates(rates: list[dict]) -> dict | None:
+    """Mention rates over every task, fitted and read straight off the parser's sign.
+
+    Args:
+        rates: one per-task margin_calibration block from each shard's metadata
+
+    Returns:
+        Pooled means and the identified-fact count, or None when no shard recorded any
+
+    Raises:
+        KeyError: if a shard was measured before the parser rates were recorded
+    """
+    if not rates:
+        return None
+    missing = [key for key in ("argmax_in", "argmax_out") if key not in rates[0]]
+    if missing:
+        raise KeyError(
+            f"a shard's margin_calibration has no {missing}; it was measured by an older "
+            "experiments/measure.py. Re-run measure for that shard, or drop it from the "
+            "run directory"
+        )
+    live = [
+        (rate_in, rate_out)
+        for entry in rates
+        for rate_in, rate_out, dead in zip(
+            entry["rate_in"], entry["rate_out"], entry["unidentified"]
+        )
+        if not dead
+    ]
+    facts = sum(len(entry["slope"]) for entry in rates)
+    argmax_in = [value for entry in rates for value in entry["argmax_in"]]
+    argmax_out = [value for entry in rates for value in entry["argmax_out"]]
+    return {
+        "tasks": len(rates),
+        "facts": facts,
+        "identified_facts": len(live),
+        "fitted_rate_in": float(np.mean([r for r, _ in live])) if live else None,
+        "fitted_rate_out": float(np.mean([r for _, r in live])) if live else None,
+        "argmax_rate_in": float(np.mean(argmax_in)),
+        "argmax_rate_out": float(np.mean(argmax_out)),
     }
 
 
@@ -376,6 +427,21 @@ def main() -> int:
             f"[{band['lo']:+.3f}, {band['hi']:+.3f}]  above zero: {excludes}"
         )
 
+    margin = pooled_margin_rates(data["margin_rates"])
+    if margin is not None:
+        print(
+            f"\nmargin map over {margin['tasks']} tasks, "
+            f"{margin['identified_facts']} of {margin['facts']} facts identified"
+        )
+        print(
+            f"  fitted        in {fmt(margin['fitted_rate_in'], '.3f', 'n/a')}  "
+            f"out {fmt(margin['fitted_rate_out'], '.4f', 'n/a')}"
+        )
+        print(
+            f"  parser argmax in {margin['argmax_rate_in']:.3f}  "
+            f"out {margin['argmax_rate_out']:.4f}   (no labelling, scales with the run)"
+        )
+
     baselines = None
     if data["decisions"] is not None:
         baselines = bootstrap_baselines(data["decisions"], args.draws, args.seed)
@@ -408,6 +474,7 @@ def main() -> int:
                     for name, entry in entries.items()
                 },
                 "intervals": intervals,
+                "margin_rates": margin,
                 "baselines": baselines,
             },
             indent=2,

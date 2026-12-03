@@ -23,7 +23,7 @@ cd "$REPO" || exit 1
 mkdir -p "$RUN/logs"
 
 MAIN="$RUN/logs/sweep.log"
-say() { echo "=== $(date -Is) $* ===" | tee -a "$MAIN"; }
+say() { echo "::: $(date -Is) $* :::" | tee -a "$MAIN"; }
 
 say "job ${SLURM_JOB_ID:-local} on $(hostname): $SHARDS shards x $TASKS_PER_SHARD tasks"
 nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader | tee -a "$MAIN"

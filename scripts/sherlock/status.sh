@@ -24,7 +24,7 @@ from datetime import datetime
 from pathlib import Path
 
 run, shards, per_shard = Path(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
-stamp = re.compile(r"^=== (\S+) shard \d+ (START|END|SKIP|begin|done)\s*(\S*)")
+stamp = re.compile(r"^\S+ (\S+) shard \d+ (START|END|SKIP|begin|done)\s*(\S*)")
 task_line = re.compile(r"\]\[btl\.(measure|sample)\]\[INFO\] - task (\d+)")
 
 print("::: shards :::")
