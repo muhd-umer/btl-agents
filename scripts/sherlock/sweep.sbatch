@@ -1,0 +1,74 @@
+#!/bin/bash
+#SBATCH --job-name=btl-scale
+#SBATCH --partition=gpu
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=32
+#SBATCH --gpus=8
+#SBATCH --constraint=GPU_SKU:H100_SXM5
+#SBATCH --time=12:00:00
+#SBATCH --mem=132G
+#SBATCH --output=slurm-btl-scale-%j.out
+set -uo pipefail
+
+# One node, one shard pinned per GPU, run concurrently. Each shard logs to its own file
+# under $RUN/logs; eight interleaved into this job's .out would be unreadable.
+REPO="${REPO:-${SLURM_SUBMIT_DIR:-$PWD}}"
+if [ ! -f "$REPO/scripts/sherlock/config.sh" ]; then
+  echo "no config.sh under $REPO; submit from the repo root or export REPO" >&2
+  exit 1
+fi
+source "$REPO/scripts/sherlock/config.sh"
+cd "$REPO" || exit 1
+mkdir -p "$RUN/logs"
+
+MAIN="$RUN/logs/sweep.log"
+say() { echo "=== $(date -Is) $* ===" | tee -a "$MAIN"; }
+
+say "job ${SLURM_JOB_ID:-local} on $(hostname): $SHARDS shards x $TASKS_PER_SHARD tasks"
+nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader | tee -a "$MAIN"
+
+# or eight engines each spawn --cpus-per-task threads
+PER_SHARD_THREADS=$(( ${SLURM_CPUS_PER_TASK:-32} / SHARDS ))
+[ "$PER_SHARD_THREADS" -lt 1 ] && PER_SHARD_THREADS=1
+export OMP_NUM_THREADS="$PER_SHARD_THREADS" APPTAINERENV_OMP_NUM_THREADS="$PER_SHARD_THREADS"
+export TOKENIZERS_PARALLELISM=false APPTAINERENV_TOKENIZERS_PARALLELISM=false
+say "threads per shard $PER_SHARD_THREADS"
+
+# once, so eight cold downloads cannot race on the cache
+say "ensuring $MODEL is cached"
+"$RUNNER" uv run python -c "
+from huggingface_hub import snapshot_download
+snapshot_download('$MODEL')
+" >> "$MAIN" 2>&1 || { say "could not fetch $MODEL"; exit 1; }
+
+declare -a PIDS=()
+for shard in $(seq 0 $(( SHARDS - 1 ))); do
+  gpu=$(( shard % 8 ))
+  CUDA_VISIBLE_DEVICES="$gpu" REPO="$REPO" \
+    bash "$REPO/scripts/sherlock/shard.sh" "$shard" &
+  pid=$!
+  PIDS+=("$pid")
+  say "shard $shard -> gpu $gpu (pid $pid)"
+  # stagger, so eight model loads do not hit host memory together
+  sleep 20
+done
+
+FAILED=0
+for index in "${!PIDS[@]}"; do
+  if wait "${PIDS[$index]}"; then
+    say "shard $index finished"
+  else
+    say "shard $index FAILED (see $RUN/logs/shard-$index.log)"
+    FAILED=$(( FAILED + 1 ))
+  fi
+done
+say "$(( SHARDS - FAILED )) of $SHARDS shards finished"
+
+# no GPU and seconds to run; skips shards with no measure output
+say "aggregating"
+"$RUNNER" uv run python scripts/sherlock/aggregate.py \
+  --run-dir "$RUN" --draws "${BOOTSTRAP_DRAWS:-2000}" 2>&1 | tee -a "$MAIN"
+
+say "done; results in $RUN/aggregate.json"
+exit 0
