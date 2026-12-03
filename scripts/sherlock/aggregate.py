@@ -271,6 +271,44 @@ def calibrate(
     return out
 
 
+def identified_only(
+    entries: dict[str, dict], tasks: np.ndarray
+) -> dict[str, float | None]:
+    """Pooled bits and gains over the tasks whose tilt is identified in every receiver.
+
+    A gain is a difference, so a task dropped from one receiver has to be dropped from all
+    of them; mixing an identified figure for one with an all-fold figure for another
+    compares two different task sets
+
+    Args:
+        entries: per-receiver output of `calibrate`
+        tasks: every task id, in order
+
+    Returns:
+        Per-receiver bits and the two gains, all over the common identified tasks
+    """
+    pinned = {task for entry in entries.values() for task in entry["pinned_tasks"]}
+    keep = ~np.isin(tasks, sorted(pinned))
+    out: dict[str, float | None] = {"tasks": int(keep.sum()), "dropped": sorted(pinned)}
+    if not keep.any():
+        return out
+    bits: dict[str, float | None] = {}
+    for name, entry in entries.items():
+        if entry.get("cal_sums") is None:
+            bits[name] = None
+            continue
+        bits[name] = pooled(entry["cal_sums"][keep], entry["cal_counts"][keep])
+        out[f"calibrated_bits_{name}"] = bits[name]
+
+    def difference(left: str, right: str) -> float | None:
+        a, b = bits.get(left), bits.get(right)
+        return None if a is None or b is None else a - b
+
+    out["calibrated_form_gain"] = difference("exact_decoder", "pragmatic_literal")
+    out["calibrated_pragmatic_gain"] = difference("pragmatic_literal", "naive_literal")
+    return out
+
+
 def bootstrap_bits(
     entries: dict[str, dict], tasks: np.ndarray, draws: int, seed: int
 ) -> dict:
@@ -427,6 +465,18 @@ def main() -> int:
             f"[{band['lo']:+.3f}, {band['hi']:+.3f}]  above zero: {excludes}"
         )
 
+    pinned_any = {t for e in entries.values() for t in e["pinned_tasks"]}
+    if pinned_any:
+        restricted = identified_only(entries, tasks)
+        print(
+            f"\nover the {restricted['tasks']} of {len(tasks)} tasks identified for every "
+            f"receiver (dropping {len(pinned_any)} whose tilt sat on the bound)"
+        )
+        for key in ("calibrated_form_gain", "calibrated_pragmatic_gain"):
+            print(f"  {key:28s} {fmt(restricted.get(key), '+.3f', 'n/a')}")
+    else:
+        restricted = None
+
     margin = pooled_margin_rates(data["margin_rates"])
     if margin is not None:
         print(
@@ -474,6 +524,7 @@ def main() -> int:
                     for name, entry in entries.items()
                 },
                 "intervals": intervals,
+                "identified_only": restricted,
                 "margin_rates": margin,
                 "baselines": baselines,
             },

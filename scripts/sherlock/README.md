@@ -123,7 +123,9 @@ the job hits its walltime before aggregating, run `aggregate.py` by hand; it nee
 - Baseline accuracy per baseline, with an interval **clustered by task**: `direct_llm_team`
   contributes one decision per agent off a single transcript, so those decisions are not
   independent and resampling decisions would report an interval that is too narrow.
-- A count of folds whose tilt sat on the search bound, and which tasks they were.
+- A count of folds whose tilt sat on the search bound, and which tasks they were. When any
+  fold pins, the gains are also reported over the tasks identified for every receiver,
+  since a gain is a difference and a task dropped from one side has to be dropped from both.
 - Mention rates over every task, fitted beside the parser's own argmax, and how many facts
   carried enough signal to identify.
 
