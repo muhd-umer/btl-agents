@@ -41,12 +41,15 @@ snapshot_download('$MODEL')
 " >> "$MAIN" 2>&1 || { say "could not fetch $MODEL"; exit 1; }
 
 VISIBLE=$(nvidia-smi --list-gpus | wc -l)
-[ "$VISIBLE" -ge 1 ] || { say "no GPU visible"; exit 1; }
+if [ "$VISIBLE" -lt "$SHARDS" ]; then
+  say "ABORT: $SHARDS shards but $VISIBLE GPUs; one engine per card is required"
+  exit 1
+fi
 say "$VISIBLE GPUs visible for $SHARDS shards"
 
 declare -a PIDS=()
 for shard in $(seq 0 $(( SHARDS - 1 ))); do
-  gpu=$(( shard % VISIBLE ))
+  gpu=$shard
   CUDA_VISIBLE_DEVICES="$gpu" REPO="$REPO" \
     bash "$REPO/scripts/sherlock/shard.sh" "$shard" &
   pid=$!

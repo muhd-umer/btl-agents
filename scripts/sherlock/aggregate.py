@@ -46,7 +46,8 @@ def per_sample_bits(
     truth = log_scores[rows, true_index]
     marginal = logsumexp(log_prior[None, :] + log_scores, axis=1)
     alive = np.isfinite(truth)
-    terms = np.where(alive, (truth - marginal) / NATS_PER_BIT, 0.0)
+    with np.errstate(invalid="ignore"):
+        terms = np.where(alive, (truth - marginal) / NATS_PER_BIT, 0.0)
     return terms, alive
 
 
