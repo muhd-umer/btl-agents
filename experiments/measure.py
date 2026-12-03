@@ -491,7 +491,7 @@ def main(cfg: DictConfig) -> None:
             rate_out = calibration.rate_out[~dead]
             log.info(
                 "task %d  margin map over %d of %d facts  rate_in %s [%s, %s]  "
-                "rate_out %s [%s, %s]  (%d carry no fitted signal)",
+                "rate_out %s [%s, %s]",
                 index,
                 rate_in.size,
                 dead.size,
@@ -501,7 +501,6 @@ def main(cfg: DictConfig) -> None:
                 fmt(rate_out.mean() if rate_out.size else None, ".4f", "n/a"),
                 fmt(rate_out.min() if rate_out.size else None, ".4f", "n/a"),
                 fmt(rate_out.max() if rate_out.size else None, ".4f", "n/a"),
-                int(dead.sum()),
             )
 
         if {"exact_decoder", "pragmatic_literal", "naive_literal"} <= measured.keys():
@@ -548,8 +547,8 @@ def main(cfg: DictConfig) -> None:
             ):
                 if value is not None and value < 0.0:
                     log.warning(
-                        "task %d  %s gain is %+.3f bits; the receivers are out of order, "
-                        "which means a weaker observation model scored above a stronger one",
+                        "task %d  %s gain is %+.3f bits; a weaker observation model "
+                        "outscored a stronger one",
                         index,
                         label,
                         value,
@@ -566,10 +565,9 @@ def main(cfg: DictConfig) -> None:
         ]
         total = sum(len(entry["slope"]) for entry in margin_calibration.values())
         log.info(
-            "margin map over %d tasks, %d of %d facts identified: mean rate_in %s, mean "
-            "rate_out %s; both are fitted to pin the map down, so compare them with the "
-            "per-fact rates scripts/label_parser.py --evaluate reads off the parser, "
-            "not with a sender",
+            "pooled  margin map over %d tasks, %d of %d facts identified: "
+            "mean rate_in %s, mean rate_out %s "
+            "(compare with scripts/label_parser.py --evaluate)",
             len(margin_calibration),
             len(live),
             total,
@@ -792,9 +790,8 @@ def main(cfg: DictConfig) -> None:
             pinned_tasks.update(pinned)
             if pinned:
                 log.warning(
-                    "%s: the held-out tilt sat at an end of the search range for task(s) %s; "
-                    "those folds trained on separable scores, so their calibrated bits rest "
-                    "on the bound rather than on the evidence",
+                    "%s: held-out tilt on the search bound for task(s) %s, fitted on "
+                    "separable scores; its calibrated bits are the bound, not a measurement",
                     name,
                     ", ".join(str(index) for index in sorted(pinned)),
                 )
@@ -821,7 +818,6 @@ def main(cfg: DictConfig) -> None:
             )
             pooled_calibration[name] = entry
 
-        # one definition for every receiver, so the identified figures can be differenced
         for name, (values, truth, groups) in pooled_scaled.items():
             keep = ~np.isin(groups, sorted(pinned_tasks))
             pooled_calibration[name]["calibrated_bits_identified"] = (
@@ -833,16 +829,15 @@ def main(cfg: DictConfig) -> None:
         pooled_gains = compute_pooled_gains(pooled_calibration)
         if pinned_tasks and pooled_gains:
             log.warning(
-                "every calibrated figure above folds in task(s) %s, whose tilt is a bound "
-                "rather than a measurement; over the tasks identified for all receivers "
-                "form_gain is %s and pragmatic_gain is %s bits",
-                ", ".join(str(index) for index in sorted(pinned_tasks)),
+                "pooled  form_gain cal=%s  pragmatic_gain cal=%s  (bits, dropping "
+                "task(s) %s whose tilt sat on the search bound)",
                 fmt(pooled_gains.get("calibrated_form_gain_identified"), "+.3f", "n/a"),
                 fmt(
                     pooled_gains.get("calibrated_pragmatic_gain_identified"),
                     "+.3f",
                     "n/a",
                 ),
+                ", ".join(str(index) for index in sorted(pinned_tasks)),
             )
         if pooled_gains:
             log.info(

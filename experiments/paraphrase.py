@@ -331,9 +331,9 @@ def main(cfg: DictConfig) -> None:
                 )
                 if pinned:
                     log.warning(
-                        "%s: the held-out tilt sat at an end of the search range for "
-                        "task(s) %s, so the calibrated %.3f bits rest on that bound rather "
-                        "than on the evidence",
+                        "%s: held-out tilt on the search bound for task(s) %s, fitted "
+                        "on separable scores; its calibrated %.3f bits are the bound, not "
+                        "a measurement",
                         label,
                         ", ".join(str(task) for task in sorted(pinned)),
                         cal_bits,
@@ -424,9 +424,8 @@ def main(cfg: DictConfig) -> None:
         if block["identified_messages"] == block["messages"]:
             continue
         log.warning(
-            "pooled calibrated (%s): over the %d of %d messages whose tilt is identified in "
-            "every condition the gains are form %+.3f bits, wording %+.3f bits, against "
-            "form %+.3f and wording %+.3f over all of them",
+            "pooled calibrated (%s, identified %d/%d messages): form %+.3f bits, "
+            "wording %+.3f bits, against form %+.3f and wording %+.3f over all",
             label.strip(),
             block["identified_messages"],
             block["messages"],

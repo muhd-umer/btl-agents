@@ -1140,7 +1140,7 @@ def test_measure_warns_when_a_held_out_tilt_sits_on_the_search_bound(
     with caplog.at_level(logging.WARNING, logger="btl.measure"):
         measure_exp.main.__wrapped__(cfg)
 
-    assert "sat at an end of the search range" in caplog.text
+    assert "held-out tilt on the search bound" in caplog.text
 
     sum_df = pl.read_parquet(output / "summary.parquet").filter(
         pl.col("receiver") == "exact_decoder"
@@ -1152,4 +1152,3 @@ def test_measure_warns_when_a_held_out_tilt_sits_on_the_search_bound(
     # the pooled figure must also be available with the bound-derived fold left out
     assert entry["calibrated_bits_identified"] is not None
     assert entry["calibrated_bits_identified"] != entry["calibrated_bits"]
-    assert "sat at an end of the search range" in caplog.text
