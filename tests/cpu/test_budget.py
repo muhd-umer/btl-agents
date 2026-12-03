@@ -91,7 +91,15 @@ def test_a_fit_draw_store_refuses_a_different_budget(tmp_path):
 
 
 def simulate_mention_draws(
-    rng, hypotheses=84, facts=8, held=3, samples=32, rate_in=0.6, rate_out=0.02
+    rng,
+    hypotheses=84,
+    facts=8,
+    held=3,
+    samples=32,
+    rate_in=0.6,
+    rate_out=0.02,
+    sep=4.0,
+    noise=2.0,
 ):
     """Draws from a known sender: holders state a fact at rate_in, others at rate_out."""
     import numpy as np
@@ -103,8 +111,8 @@ def simulate_mention_draws(
     stated = rng.random(membership.shape) < np.where(membership, rate_in, rate_out)
     margins = np.where(
         stated,
-        rng.normal(4.0, 2.0, membership.shape),
-        rng.normal(-4.0, 2.0, membership.shape),
+        rng.normal(sep, noise, membership.shape),
+        rng.normal(-sep, noise, membership.shape),
     )
     return contains, membership, margins
 
@@ -256,3 +264,33 @@ def test_margin_calibration_flags_the_facts_whose_rates_sit_on_a_ridge():
     assert np.all(fitted.spread[:-1] > 1.0)
     # the live facts still recover the rates they were simulated from
     assert fitted.rate_out[~dead].mean() == pytest.approx(0.02, abs=0.02)
+
+
+def test_margin_calibration_reads_the_parser_rates_off_its_own_sign():
+    """The fitted rates absorb misspecification, so the figure worth checking them against
+    is what the parser's sign actually did. Membership is known by construction, so it needs
+    no labelling and its precision grows with the draw count."""
+    import numpy as np
+
+    from btl.receivers.parse import fit_margin_calibration
+
+    rng = np.random.default_rng(4)
+    _, membership, margins = simulate_mention_draws(rng, rate_in=0.6, rate_out=0.02)
+    fitted = fit_margin_calibration(margins, membership)
+    stated = margins > 0.0
+
+    for fact in range(margins.shape[1]):
+        held = membership[:, fact]
+        assert fitted.argmax_in[fact] == pytest.approx(stated[held, fact].mean())
+        assert fitted.argmax_out[fact] == pytest.approx(stated[~held, fact].mean())
+
+    # a noisy parser crosses zero on draws that never stated the fact, so its rate sits
+    # above the simulated one; that gap is the parser error no fitted rate can show
+    assert fitted.argmax_out.mean() > 0.02
+
+    _, clean_membership, clean_margins = simulate_mention_draws(
+        rng, rate_in=0.6, rate_out=0.02, sep=20.0, noise=1.0
+    )
+    clean = fit_margin_calibration(clean_margins, clean_membership)
+    assert clean.argmax_in.mean() == pytest.approx(0.6, abs=0.06)
+    assert clean.argmax_out.mean() == pytest.approx(0.02, abs=0.02)

@@ -78,6 +78,8 @@ class MarginCalibration:
         offset: (|P|,) per-fact shift in nats
         rate_in: (|P|,) fitted rate a holder states the fact at
         rate_out: (|P|,) fitted rate a non-holder states it at
+        argmax_in: (|P|,) share of holder draws the parser's sign read as stating the fact
+        argmax_out: (|P|,) share of non-holder draws it read that way, fitted on nothing
         spread: (|P|,) range the fitted log odds covered over the calibration draws
     """
 
@@ -85,6 +87,8 @@ class MarginCalibration:
     offset: np.ndarray
     rate_in: np.ndarray
     rate_out: np.ndarray
+    argmax_in: np.ndarray
+    argmax_out: np.ndarray
     spread: np.ndarray
 
     def unidentified(self, atol: float = 1e-3) -> np.ndarray:
@@ -187,7 +191,7 @@ def fit_margin_calibration(
         membership: (N, |P|) whether the speaker of each draw held each fact
 
     Returns:
-        The fitted per-fact map
+        The fitted per-fact map, carrying the parser's own mention rates alongside it
 
     Raises:
         ValueError: on a shape mismatch, an empty draw set, or a fact every draw shares
@@ -204,6 +208,9 @@ def fit_margin_calibration(
     facts = margins.shape[1]
     fitted = np.empty((facts, 4))
     spread = np.empty(facts)
+    stated = margins > 0.0
+    argmax_in = np.empty(facts)
+    argmax_out = np.empty(facts)
     for fact in range(facts):
         held = membership[:, fact]
         if held.all() or not held.any():
@@ -216,11 +223,15 @@ def fit_margin_calibration(
             margins[:, fact], held.astype(float), float(held.mean())
         )
         spread[fact] = float(np.ptp(fitted[fact, 0] * margins[:, fact]))
+        argmax_in[fact] = float(stated[held, fact].mean())
+        argmax_out[fact] = float(stated[~held, fact].mean())
     return MarginCalibration(
         slope=fitted[:, 0],
         offset=fitted[:, 1],
         rate_in=fitted[:, 2],
         rate_out=fitted[:, 3],
+        argmax_in=argmax_in,
+        argmax_out=argmax_out,
         spread=spread,
     )
 

@@ -484,14 +484,16 @@ def main(cfg: DictConfig) -> None:
                 "offset": calibration.offset.tolist(),
                 "rate_in": calibration.rate_in.tolist(),
                 "rate_out": calibration.rate_out.tolist(),
+                "argmax_in": calibration.argmax_in.tolist(),
+                "argmax_out": calibration.argmax_out.tolist(),
                 "spread": calibration.spread.tolist(),
                 "unidentified": dead.tolist(),
             }
             rate_in = calibration.rate_in[~dead]
             rate_out = calibration.rate_out[~dead]
             log.info(
-                "task %d  margin map over %d of %d facts  rate_in %s [%s, %s]  "
-                "rate_out %s [%s, %s]",
+                "task %d  margin map over %d of %d facts  fitted in %s [%s, %s]  "
+                "out %s [%s, %s]  |  parser argmax over %d draws  in %.3f  out %.4f",
                 index,
                 rate_in.size,
                 dead.size,
@@ -501,6 +503,9 @@ def main(cfg: DictConfig) -> None:
                 fmt(rate_out.mean() if rate_out.size else None, ".4f", "n/a"),
                 fmt(rate_out.min() if rate_out.size else None, ".4f", "n/a"),
                 fmt(rate_out.max() if rate_out.size else None, ".4f", "n/a"),
+                len(task.hypotheses) * receivers["pragmatic_literal"].samples,
+                calibration.argmax_in.mean(),
+                calibration.argmax_out.mean(),
             )
 
         if {"exact_decoder", "pragmatic_literal", "naive_literal"} <= measured.keys():
@@ -564,15 +569,22 @@ def main(cfg: DictConfig) -> None:
             if not dead
         ]
         total = sum(len(entry["slope"]) for entry in margin_calibration.values())
+        argmax = np.array(
+            [
+                [np.mean(entry["argmax_in"]), np.mean(entry["argmax_out"])]
+                for entry in margin_calibration.values()
+            ]
+        )
         log.info(
             "pooled  margin map over %d tasks, %d of %d facts identified: "
-            "mean rate_in %s, mean rate_out %s "
-            "(compare with scripts/label_parser.py --evaluate)",
+            "fitted in %s out %s  |  parser argmax in %.3f out %.4f",
             len(margin_calibration),
             len(live),
             total,
             fmt(float(np.mean([r for r, _ in live])) if live else None, ".3f", "n/a"),
             fmt(float(np.mean([r for _, r in live])) if live else None, ".4f", "n/a"),
+            argmax[:, 0].mean(),
+            argmax[:, 1].mean(),
         )
 
     def _mean_nonnull(rows_for_receiver: list[dict], key: str) -> float | None:
