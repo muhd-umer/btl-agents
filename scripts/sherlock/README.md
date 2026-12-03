@@ -25,7 +25,6 @@ perfectly separable, which pins β at the search bound, stops being likely.
 | File              | Purpose                                                        |
 | ----------------- | -------------------------------------------------------------- |
 | `config.sh`       | Every setting; sourced by the rest. Override from the environment |
-| `preflight.sh`    | Verify the setup in seconds, no model load                      |
 | `sizing.py`       | What interval a task count buys. No runtime estimate            |
 | `smoke.sh`        | Toy end-to-end run on one GPU, to validate the pipeline         |
 | `submit.sh`       | Submits the job                                                 |
@@ -43,24 +42,21 @@ binary, and fail with `command not found`.
 ```bash
 cd /home/groups/cioffi/mumer/btl-agents
 
-# 1. check the setup (seconds, no model load)
-sh_dev -p gpu -G 1 -t 0:30:00
-./scripts/sherlock/preflight.sh
-
-# 2. see what a given size buys; nothing is submitted
+# 1. see what a given size buys; nothing is submitted
 .sherlock_env/run.sh uv run python scripts/sherlock/sizing.py --table --separate 0.75 1.00
 
-# 3. validate the pipeline at toy size on the same node (a few minutes)
+# 2. validate the pipeline at toy size on a GPU node (a few minutes)
+sh_dev -p gpu -G 1 -t 1:00:00
 ./scripts/sherlock/smoke.sh
 
-# 4. submit
+# 3. submit
 ./scripts/sherlock/submit.sh                    # or DRY_RUN=1 first
 TASKS_PER_SHARD=32 ./scripts/sherlock/submit.sh # bigger
 
-# 5. watch
+# 4. watch
 ./scripts/sherlock/status.sh
 
-# 6. results; the job already wrote these itself when the shards finished
+# 5. results; the job already wrote these itself when the shards finished
 .sherlock_env/run.sh uv run python scripts/sherlock/aggregate.py --run-dir outputs/scale-v1
 ```
 

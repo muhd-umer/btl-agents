@@ -13,8 +13,25 @@ source "$HERE/config.sh"
 [ -x "$RUNNER" ] || { echo "no container runner at $RUNNER" >&2; exit 1; }
 [ -d "$REPO/experiments" ] || { echo "no experiments/ under $REPO" >&2; exit 1; }
 
-if [ -d "$RUN" ] && [ -n "$(ls -A "$RUN" 2>/dev/null)" ]; then
-  echo "note: $RUN already exists; finished steps will be skipped, not redone"
+KEYS="SHARDS|TASKS_PER_SHARD|SEED_BASE|MODEL|PRAGMATIC_SAMPLES|ESTIMATOR_SAMPLES|BUDGET|GPU_MEM_UTIL"
+settings() {
+  for key in SHARDS TASKS_PER_SHARD SEED_BASE MODEL PRAGMATIC_SAMPLES \
+             ESTIMATOR_SAMPLES BUDGET GPU_MEM_UTIL; do
+    echo "$key=${!key}"
+  done
+}
+
+if [ -f "$RUN/run_config.txt" ]; then
+  BEFORE=$(grep -E "^($KEYS)=" "$RUN/run_config.txt")
+  if [ "$BEFORE" != "$(settings)" ]; then
+    echo "$RUN was built under different settings:" >&2
+    diff <(echo "$BEFORE") <(settings) | sed 's/^/  /' >&2 || true
+    echo "Pick a different RUN_NAME, or delete $RUN to start over." >&2
+    exit 1
+  fi
+  echo "note: resuming $RUN; finished steps will be skipped, not redone"
+elif [ -d "$RUN" ] && [ -n "$(ls -A "$RUN" 2>/dev/null)" ]; then
+  echo "note: $RUN exists but records no settings; steps will be skipped on sight"
 fi
 
 echo "::: what this buys :::"
@@ -44,10 +61,9 @@ fi
 mkdir -p "$RUN/logs"
 {
   echo "submitted $(date -Is)"
-  for key in SHARDS TASKS_PER_SHARD SEED_BASE MODEL PRAGMATIC_SAMPLES \
-             ESTIMATOR_SAMPLES BUDGET GPU_MEM_UTIL TIME_LIMIT RUN; do
-    echo "$key=${!key}"
-  done
+  settings
+  echo "TIME_LIMIT=$TIME_LIMIT"
+  echo "RUN=$RUN"
   echo "git=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 } > "$RUN/run_config.txt"
 

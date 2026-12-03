@@ -17,11 +17,16 @@ export ESTIMATOR_SAMPLES="${ESTIMATOR_SAMPLES:-4}"
 export SEED_BASE="${SEED_BASE:-90000}"
 source "$HERE/config.sh"
 
-echo "smoke run into $RUN (2 shards x 1 task, both on this GPU, in sequence)"
+case "$RUN" in
+  *"$RUN_NAME") ;;
+  *) echo "refusing to delete $RUN: it does not end in $RUN_NAME" >&2; exit 1 ;;
+esac
+
+echo "smoke run into $RUN ($SHARDS shards x $TASKS_PER_SHARD task, same GPU, in sequence)"
 rm -rf "$RUN"
 mkdir -p "$RUN/logs"
 
-for shard in 0 1; do
+for shard in $(seq 0 $(( SHARDS - 1 ))); do
   echo "::: shard $shard :::"
   REPO="$REPO" bash "$HERE/shard.sh" "$shard"
   tail -3 "$RUN/logs/shard-$shard.log"

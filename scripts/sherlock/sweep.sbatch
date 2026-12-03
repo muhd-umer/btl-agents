@@ -28,30 +28,31 @@ say() { echo "::: $(date -Is) $* :::" | tee -a "$MAIN"; }
 say "job ${SLURM_JOB_ID:-local} on $(hostname): $SHARDS shards x $TASKS_PER_SHARD tasks"
 nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader | tee -a "$MAIN"
 
-# or eight engines each spawn --cpus-per-task threads
-PER_SHARD_THREADS=$(( ${SLURM_CPUS_PER_TASK:-32} / SHARDS ))
+PER_SHARD_THREADS=$(( ${SLURM_CPUS_PER_TASK:-$CPUS_PER_TASK} / SHARDS ))
 [ "$PER_SHARD_THREADS" -lt 1 ] && PER_SHARD_THREADS=1
 export OMP_NUM_THREADS="$PER_SHARD_THREADS" APPTAINERENV_OMP_NUM_THREADS="$PER_SHARD_THREADS"
 export TOKENIZERS_PARALLELISM=false APPTAINERENV_TOKENIZERS_PARALLELISM=false
 say "threads per shard $PER_SHARD_THREADS"
 
-# once, so eight cold downloads cannot race on the cache
 say "ensuring $MODEL is cached"
 "$RUNNER" uv run python -c "
 from huggingface_hub import snapshot_download
 snapshot_download('$MODEL')
 " >> "$MAIN" 2>&1 || { say "could not fetch $MODEL"; exit 1; }
 
+VISIBLE=$(nvidia-smi --list-gpus | wc -l)
+[ "$VISIBLE" -ge 1 ] || { say "no GPU visible"; exit 1; }
+say "$VISIBLE GPUs visible for $SHARDS shards"
+
 declare -a PIDS=()
 for shard in $(seq 0 $(( SHARDS - 1 ))); do
-  gpu=$(( shard % 8 ))
+  gpu=$(( shard % VISIBLE ))
   CUDA_VISIBLE_DEVICES="$gpu" REPO="$REPO" \
     bash "$REPO/scripts/sherlock/shard.sh" "$shard" &
   pid=$!
   PIDS+=("$pid")
   say "shard $shard -> gpu $gpu (pid $pid)"
-  # stagger, so eight model loads do not hit host memory together
-  sleep 20
+  [ "$shard" -lt $(( SHARDS - 1 )) ] && sleep 20
 done
 
 FAILED=0
@@ -65,7 +66,6 @@ for index in "${!PIDS[@]}"; do
 done
 say "$(( SHARDS - FAILED )) of $SHARDS shards finished"
 
-# no GPU and seconds to run; skips shards with no measure output
 say "aggregating"
 "$RUNNER" uv run python scripts/sherlock/aggregate.py \
   --run-dir "$RUN" --draws "${BOOTSTRAP_DRAWS:-2000}" 2>&1 | tee -a "$MAIN"

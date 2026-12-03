@@ -25,7 +25,7 @@ from pathlib import Path
 
 run, shards, per_shard = Path(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
 stamp = re.compile(r"^\S+ (\S+) shard \d+ (START|END|SKIP|begin|done)\s*(\S*)")
-task_line = re.compile(r"\]\[btl\.(measure|sample)\]\[INFO\] - task (\d+)")
+task_line = re.compile(r"\]\[btl\.measure\]\[INFO\] - task (\d+)")
 
 print("::: shards :::")
 print(f"  {'shard':5s} {'sample':7s} {'measure':8s} {'baselines':10s} "
@@ -36,7 +36,7 @@ for k in range(shards):
     seen, started, rate, remaining = 0, None, "", ""
     if log.exists():
         text = log.read_text(errors="replace")
-        seen = len({int(m.group(2)) for m in task_line.finditer(text)})
+        seen = len({int(m.group(1)) for m in task_line.finditer(text)})
         for line in text.splitlines():
             hit = stamp.match(line)
             if hit and hit.group(2) == "START" and hit.group(3) == "measure":
