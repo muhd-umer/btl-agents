@@ -30,7 +30,9 @@ perfectly separable, which pins β at the search bound, stops being likely.
 | `submit.sh`       | Submits the job                                                 |
 | `sweep.sbatch`    | One node, 8 GPUs: forks a shard onto each, then aggregates      |
 | `shard.sh`        | One shard: sample → measure → baselines. Also runs standalone   |
-| `aggregate.py`    | Pools the shards, refits the tilt, bootstraps. No GPU           |
+| `aggregate.py`    | Pools the shards, refits the tilt, bootstraps           |
+| `stopping.sbatch` | The SPEAK/STOP sweep: one shard of tasks per GPU                |
+| `stopping_pool.py`| Pools the stopping shards into one accuracy-tokens curve |
 | `status.sh`       | Queue state, per-shard progress, current results                |
 
 ## Use
@@ -128,6 +130,35 @@ the job hits its walltime before aggregating, run `aggregate.py` by hand; it nee
 The bootstrap resamples whole tasks, since the task is the independent unit. It reuses each
 task's out-of-fold β rather than refitting inside the loop, so the leave-one-task-out
 structure is preserved and 2000 replicates cost seconds.
+
+## SPEAK/STOP sweep
+
+`stopping.sbatch` reuses the tasks a measurement run already generated, so a shard here is
+a slice of tasks rather than a seed. Point it at a finished run and it puts shard *k*'s
+tasks on GPU *k*:
+
+```bash
+SCALE_RUN=$PWD/outputs/scale-v1 STOP_TASKS=5 sbatch \
+  --export ALL,REPO=$PWD scripts/sherlock/stopping.sbatch
+```
+
+`STOP_TASKS` is per shard, so 5 over 8 shards is 40 tasks. It skips a shard that already
+has a `stopping.parquet`, so a partial run resumes. Shards run concurrently, so walltime
+is one shard's: a task costs about 13 min at `STOP_LOOKAHEAD=2` and 3 min at 1, which is
+why the script asks for two hours rather than twelve. Raise `--time` with `STOP_TASKS`,
+and keep it tight otherwise — shorter jobs start sooner. Pooling needs no GPU:
+
+```bash
+.sherlock_env/run.sh uv run python scripts/sherlock/stopping_pool.py \
+  --run-dir outputs/stopping-v1
+```
+
+`STOP_LOOKAHEAD` is the lever that matters. At 1 the rule prices a message on its own,
+which in a hidden profile is near zero for the opening move, so the team can deadlock and
+never speak. At 2 it prices the message against the same round completed without it,
+which is the marginal contribution and is large exactly when the agent is needed. The
+pooled table reports `rule R` against `always R`, the reward of simply saying everything,
+so a rule that buys nothing is visible rather than implied.
 
 ## Labels
 
