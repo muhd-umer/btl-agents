@@ -19,3 +19,23 @@ def fmt(value: float | None, spec: str = ".3f", fallback: str = MISSING) -> str:
     if value is None or (isinstance(value, float) and np.isnan(value)):
         return fallback
     return format(value, spec)
+
+
+VERDICT_LABEL = {"rule": "rule wins", "tie": "tie", "always": "always-speak wins"}
+
+
+def verdict(reward: float | None, reference: float | None) -> str | None:
+    """Compare a priced arm against always-speak, keeping a tie distinct from a loss.
+
+    Args:
+        reward: the rule's mean reward on this arm, or None on a subsidised arm
+        reference: always-speak's reward at the same price
+
+    Returns:
+        "rule", "tie" or "always", or None where there is nothing to compare
+    """
+    if reward is None or reference is None:
+        return None
+    if reward > reference:
+        return "rule"
+    return "tie" if reward == reference else "always"

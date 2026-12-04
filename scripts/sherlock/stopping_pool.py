@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from btl.reporting import fmt
+from btl.reporting import fmt, verdict
 
 
 def load(run_dir: Path) -> pl.DataFrame:
@@ -79,8 +79,8 @@ def main() -> int:
                 f"{name} has no subsidised arm; the sweep needs one lam below zero to "
                 "recover always-speak, the policy the rule is scored against"
             )
-        accuracy_ref = float(reference["accuracy"].mean())
-        tokens_ref = float(reference["tokens"].mean())
+        accuracy_ref = float(reference["accuracy"].to_numpy().astype(float).mean())
+        tokens_ref = float(reference["tokens"].to_numpy().astype(float).mean())
         print(f"\n{name}  (always-speak: {tokens_ref:.0f} tok, acc {accuracy_ref:.3f})")
         print(
             f"  {'lam':>8s} {'tokens':>8s} {'msgs':>6s} {'accuracy':>22s} "
@@ -104,7 +104,7 @@ def main() -> int:
                 "accuracy_hi": hi,
                 "reward": reward,
                 "reference_reward": always,
-                "beats_reference": (None if reward is None else bool(reward > always)),
+                "verdict": verdict(reward, always),
                 "silent_tasks": int((sub["messages"] == 0).sum()),
                 "collapsed_tasks": int(sub["collapsed"].sum()),
             }
@@ -117,11 +117,17 @@ def main() -> int:
             )
 
     priced = [e for e in curve if e["reference_reward"] is not None]
-    lost = [e for e in priced if not e["beats_reference"]]
+    lost = [e for e in priced if e["verdict"] == "always"]
+    tied = [e for e in priced if e["verdict"] == "tie"]
     if lost:
         print(
             f"\nalways-speak scores higher on {len(lost)} of {len(priced)} priced arms, "
             f"up to lam {max(e['lam'] for e in lost):g}"
+        )
+    if tied:
+        print(
+            f"\nthe rule matches always-speak exactly on {len(tied)} of "
+            f"{len(priced)} priced arms"
         )
 
     destination = args.run_dir / "stopping_pooled.json"

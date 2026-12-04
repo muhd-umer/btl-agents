@@ -15,7 +15,7 @@ from btl.receivers.exact import ExactDecoder
 from btl.receivers.naive import NaiveLiteral
 from btl.receivers.parse import LiteralParser
 from btl.records import load_tasks, save_frame, save_metadata
-from btl.reporting import fmt
+from btl.reporting import VERDICT_LABEL, fmt, verdict
 
 log = logging.getLogger("btl.stopping")
 
@@ -214,9 +214,8 @@ def main(cfg: DictConfig) -> None:
             if name in reference and float(lam) >= 0.0:
                 accuracy_ref, tokens_ref = reference[name]
                 entry["reference_reward"] = accuracy_ref - float(lam) * tokens_ref
-                entry["beats_reference"] = bool(
-                    entry["reward"] is not None
-                    and entry["reward"] > entry["reference_reward"]
+                entry["verdict"] = verdict(
+                    entry["reward"], entry["reference_reward"]
                 )
             if float(lam) < 0.0 and entry["silent_tasks"]:
                 log.warning(
@@ -242,7 +241,8 @@ def main(cfg: DictConfig) -> None:
             )
 
     priced = [e for e in curve if e.get("reference_reward") is not None]
-    lost = [e for e in priced if not e["beats_reference"]]
+    lost = [e for e in priced if e["verdict"] == "always"]
+    tied = [e for e in priced if e["verdict"] == "tie"]
     if lost:
         log.warning(
             "always-speak scores higher than the rule on %d of %d priced arms, up to "
@@ -252,6 +252,12 @@ def main(cfg: DictConfig) -> None:
             len(priced),
             max(e["lam"] for e in lost),
         )
+    if tied:
+        log.info(
+            "the rule matches always-speak exactly on %d of %d priced arms",
+            len(tied),
+            len(priced),
+        )
     for entry in priced:
         log.info(
             "  %-14s lam %-7s rule R %s  always-speak R %s  %s",
@@ -259,7 +265,7 @@ def main(cfg: DictConfig) -> None:
             f"{entry['lam']:g}",
             fmt(entry["reward"], "+.3f", "n/a"),
             fmt(entry["reference_reward"], "+.3f", "n/a"),
-            "rule wins" if entry["beats_reference"] else "always-speak wins",
+            VERDICT_LABEL[entry["verdict"]],
         )
 
     save_frame(output / "stopping.parquet", rows)

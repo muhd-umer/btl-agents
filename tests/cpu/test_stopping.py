@@ -12,6 +12,7 @@ from btl.inference.stopping import (
     speak_or_stop,
     team_confidence,
 )
+from btl.reporting import verdict
 from btl.types import Generation, Utterance
 
 
@@ -536,3 +537,14 @@ def test_a_muted_speaker_does_not_end_the_dialogue(monkeypatch):
     np.testing.assert_allclose(run.posteriors[0], np.exp(task.log_prior))
     for agent in range(1, task.num_agents):
         assert not np.allclose(run.posteriors[agent], np.exp(task.log_prior))
+
+
+def test_matching_always_speak_is_a_tie_not_a_loss():
+    assert verdict(0.5, 0.4) == "rule"
+    assert verdict(0.5, 0.5) == "tie"
+    assert verdict(0.4, 0.5) == "always"
+
+
+def test_a_subsidised_arm_has_nothing_to_compare():
+    assert verdict(None, 0.5) is None
+    assert verdict(0.5, None) is None
