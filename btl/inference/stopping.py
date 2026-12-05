@@ -30,6 +30,8 @@ class Decision:
         expected_tokens: mean length of the simulated messages
         price: lam times expected_tokens, the bar voi had to clear
         collapsed_rollouts: simulations that left some listener with no belief
+        confidence: team confidence at the state the choice was priced from, before this
+            turn adds anything
         myopic_voi: the one-step value, kept alongside voi under a deeper lookahead so the
             two can be compared per turn; None when the rule was myopic to begin with
     """
@@ -41,6 +43,7 @@ class Decision:
     expected_tokens: float
     price: float
     collapsed_rollouts: int
+    confidence: float
     myopic_voi: float | None = None
 
 
@@ -247,6 +250,7 @@ def speak_or_stop(
         expected_tokens=expected_tokens,
         price=price,
         collapsed_rollouts=collapsed,
+        confidence=before,
     )
 
 
@@ -346,6 +350,7 @@ class StoppingRun:
         rounds_used: rounds that contained at least one message
         muted: agents whose messages were jointly impossible and so were discarded
         posteriors: the listeners' final beliefs
+        confidence: team confidence once the dialogue has ended
     """
 
     utterances: list[Utterance]
@@ -354,6 +359,7 @@ class StoppingRun:
     rounds_used: int
     muted: int
     posteriors: dict[int, np.ndarray]
+    confidence: float
 
 
 def run_stopping_dialogue(
@@ -481,4 +487,5 @@ def run_stopping_dialogue(
         rounds_used=rounds_used,
         muted=len(muted),
         posteriors=posteriors,
+        confidence=team_confidence(task, posteriors),
     )

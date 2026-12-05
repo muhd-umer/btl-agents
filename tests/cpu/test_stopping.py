@@ -313,6 +313,54 @@ def test_the_cache_refuses_to_mix_rollout_counts(monkeypatch):
         )
 
 
+def test_a_decision_records_the_level_its_value_was_measured_from():
+    """voi is a difference, so on its own it fixes the shape of the confidence path and
+    not its height. Recording the level the turn was priced from is what lets the path a
+    dialogue walks be read back exactly, rather than reconstructed by accumulating
+    expected changes onto a known start."""
+    task = task_of(5)
+    heard = {0: [sharp(task, task.briefings[0])]}
+    message = [sharp(task, task.briefings[1])]
+
+    decision = speak_or_stop(task, 1, heard, message, [50], lam=0.0, round_index=0)
+
+    prior = np.exp(task.log_prior)
+    before = {agent: prior for agent in range(task.num_agents)}
+    before[0] = agent_posterior(task.log_prior, np.stack(heard[0]))
+    assert decision.confidence == pytest.approx(team_confidence(task, before))
+
+    after = dict(before)
+    after[1] = agent_posterior(task.log_prior, np.stack(message))
+    assert decision.confidence + decision.voi == pytest.approx(
+        team_confidence(task, after)
+    )
+
+
+def test_the_run_carries_the_confidence_it_finished_on(monkeypatch):
+    """A dialogue that uses every round never prices the state it ends in, so no Decision
+    carries the last point of the path. The run does."""
+    import btl.inference.stopping as stopping
+
+    monkeypatch.setattr(stopping, "sender_prefix_ids", briefing_prefix)
+    task = task_of(6)
+    run = run_stopping_dialogue(
+        _Backend(),
+        _Receiver(),
+        task,
+        task_index=0,
+        lam=-1.0,
+        rounds=2,
+        max_tokens=16,
+        rollouts=2,
+        cache=RolloutCache(),
+    )
+
+    assert run.rounds_used == 2
+    assert run.confidence == pytest.approx(team_confidence(task, run.posteriors))
+    # every turn spoke, so each choice was priced from the state the one before it left
+    assert len(run.decisions) == 2 * task.num_agents
+
+
 def test_decision_records_what_it_was_asked():
     decision = Decision(
         round_index=1,
@@ -322,6 +370,7 @@ def test_decision_records_what_it_was_asked():
         expected_tokens=40.0,
         price=0.04,
         collapsed_rollouts=0,
+        confidence=0.6,
     )
     assert decision.speak and decision.voi > decision.price
 

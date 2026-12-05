@@ -63,11 +63,17 @@ def outcome(task, run) -> dict:
         run: the StoppingRun to score
 
     Returns:
-        Accuracy, regret and how many speakers were discarded
+        Accuracy, regret, confidence the team finished on, and how many speakers were
+        discarded
     """
     chosen, masses = decisions_with_probs(task, run.posteriors)
     metrics = team_decision_metrics(task, chosen, masses)
-    return {**metrics, "muted": run.muted, "collapsed": run.muted > 0}
+    return {
+        **metrics,
+        "confidence": run.confidence,
+        "muted": run.muted,
+        "collapsed": run.muted > 0,
+    }
 
 
 @hydra.main(version_base=None, config_path="../conf", config_name="config")
@@ -157,6 +163,7 @@ def main(cfg: DictConfig) -> None:
                             "expected_tokens": decision.expected_tokens,
                             "price": decision.price,
                             "collapsed_rollouts": decision.collapsed_rollouts,
+                            "confidence": decision.confidence,
                             "myopic_voi": decision.myopic_voi,
                         }
                     )
@@ -202,6 +209,7 @@ def main(cfg: DictConfig) -> None:
                 "mean_rounds": mean_of(subset, "rounds_used"),
                 "accuracy": mean_of(subset, "accuracy"),
                 "mean_regret": mean_of(subset, "mean_regret"),
+                "final_confidence": mean_of(subset, "confidence"),
                 "reward": mean_of(subset, "reward"),
                 "collapsed_tasks": sum(bool(row["collapsed"]) for row in subset),
                 "silent_tasks": sum(row["messages"] == 0 for row in subset),
@@ -214,9 +222,7 @@ def main(cfg: DictConfig) -> None:
             if name in reference and float(lam) >= 0.0:
                 accuracy_ref, tokens_ref = reference[name]
                 entry["reference_reward"] = accuracy_ref - float(lam) * tokens_ref
-                entry["verdict"] = verdict(
-                    entry["reward"], entry["reference_reward"]
-                )
+                entry["verdict"] = verdict(entry["reward"], entry["reference_reward"])
             if float(lam) < 0.0 and entry["silent_tasks"]:
                 log.warning(
                     "%s: %d task(s) stayed silent on the subsidised arm, which should "
